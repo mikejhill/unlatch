@@ -212,8 +212,8 @@ class MainWindow(QMainWindow):
         central = QWidget(self)
         central.setObjectName("central")
         layout = QVBoxLayout(central)
-        layout.setContentsMargins(20, 16, 20, 8)
-        layout.setSpacing(12)
+        layout.setContentsMargins(12, 10, 12, 8)
+        layout.setSpacing(8)
         self._target_card = TargetCard(central)
         self._target_card.add_requested.connect(self._add)
         self._target_card.remove_requested.connect(self._remove_target)
@@ -245,7 +245,11 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central)
         self._overlay = DropOverlay(central)
         self._build_actions()
-        self.statusBar().setSizeGripEnabled(True)
+        # The status bar takes a line only while it has something to say
+        status = self.statusBar()
+        status.setSizeGripEnabled(False)
+        status.messageChanged.connect(lambda text: status.setVisible(bool(text)))
+        status.hide()
 
     def _build_toolbar(self) -> QWidget:
         """Filter and End process, shown with the results."""
@@ -333,7 +337,7 @@ class MainWindow(QMainWindow):
         tree.setHeaderLabels(list(COLUMNS))
         tree.setUniformRowHeights(True)
         tree.setIndentation(18)
-        tree.setIconSize(QSize(20, 20))
+        tree.setIconSize(QSize(16, 16))
         tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         tree.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -586,8 +590,12 @@ class MainWindow(QMainWindow):
             item.setHidden(bool(needle) and needle not in haystack)
 
     def _update_buttons(self) -> None:
-        """Enable End process when a process or one of its holds is selected."""
-        self._end_button.setEnabled(bool(self.selected_processes()))
+        """Enable End process; count the processes when there are several."""
+        count = len(self.selected_processes())
+        self._end_button.setEnabled(count > 0)
+        self._end_button.setText(
+            f"&End processes ({count})" if count > 1 else "&End process"
+        )
 
     def _expand_all(self) -> None:
         """Show every hold."""

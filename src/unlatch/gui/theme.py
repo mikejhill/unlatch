@@ -93,9 +93,9 @@ class Theme:
             border: 1px solid {p.border};
             border-radius: 10px;
         }}
-        #targetName {{ font-size: 11pt; font-weight: 600; }}
+        #targetName {{ font-size: 10.5pt; font-weight: 600; }}
         #muted, #summaryDetail, #pageDetail, #targetPath {{ color: {p.muted}; }}
-        #headline {{ font-size: 13pt; font-weight: 600; }}
+        #headline {{ font-size: 11.5pt; font-weight: 600; }}
         #pageTitle {{ font-size: 15pt; font-weight: 600; }}
         #elevationBanner {{
             background: {p.raised};
@@ -164,7 +164,7 @@ class Theme:
             outline: none;
         }}
         QListWidget#targets {{ border: none; padding: 0; background: transparent; }}
-        QTreeWidget::item {{ padding: 3px 4px; border: none; }}
+        QTreeWidget::item {{ padding: 1px 4px; border: none; }}
         QTreeWidget {{ show-decoration-selected: 1; }}
         QTreeWidget::item:hover {{ background: {p.raised}; }}
         QTreeWidget::item:selected {{
@@ -198,7 +198,7 @@ class Theme:
             color: {p.muted};
             border: none;
             border-bottom: 1px solid {p.border};
-            padding: 6px 4px;
+            padding: 4px 4px;
             font-weight: 600;
         }}
         QStatusBar {{ color: {p.muted}; }}

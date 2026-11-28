@@ -16,7 +16,6 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QToolButton,
-    QVBoxLayout,
     QWidget,
 )
 
@@ -26,6 +25,8 @@ from unlatch.gui.theme import Palette
 from unlatch.gui.widgets import Card, SplitButton
 from unlatch.output import ReportFormatter
 from unlatch.picking import PickMode
+
+ICON_SIZE = 24
 
 
 class ChipStrip(QWidget):
@@ -185,24 +186,25 @@ class TargetCard(Card):
         self._icons = QFileIconProvider()
         self._specs: tuple[TargetSpec, ...] = ()
         self._palette: Palette | None = None
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(14, 10, 10, 10)
-        outer.setSpacing(8)
-        row = QHBoxLayout()
-        row.setSpacing(12)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(12, 6, 6, 6)
+        row.setSpacing(10)
         self.icon = QLabel(self)
-        self.icon.setFixedSize(32, 32)
+        self.icon.setFixedSize(ICON_SIZE, ICON_SIZE)
         row.addWidget(self.icon)
-        text = QVBoxLayout()
-        text.setSpacing(0)
+        text = QHBoxLayout()
+        text.setSpacing(8)
         self.name = QLabel(self)
         self.name.setObjectName("targetName")
         self.path = QLabel(self)
         self.path.setObjectName("targetPath")
         self.path.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         text.addWidget(self.name)
-        text.addWidget(self.path)
-        row.addLayout(text, 1)
+        text.addWidget(self.path, 1)
+        row.addLayout(text)
+        self.chips = ChipStrip(self)
+        self.chips.removed.connect(self.remove_requested.emit)
+        row.addWidget(self.chips, 1)
         menu = QMenu(self)
         menu.addAction("Add &files…", lambda: self.add_requested.emit(PickMode.FILES))
         menu.addAction("Add f&older…", lambda: self.add_requested.emit(PickMode.FOLDER))
@@ -217,10 +219,6 @@ class TargetCard(Card):
         self.clear_button.setToolTip("Stop checking every item")
         self.clear_button.clicked.connect(self.clear_requested.emit)
         row.addWidget(self.clear_button)
-        outer.addLayout(row)
-        self.chips = ChipStrip(self)
-        self.chips.removed.connect(self.remove_requested.emit)
-        outer.addWidget(self.chips)
 
     def set_targets(self, specs: Sequence[TargetSpec], palette: Palette) -> None:
         """Show ``specs``: a summary, and a removable chip per item when several."""
@@ -238,14 +236,16 @@ class TargetCard(Card):
                 if first.is_dir
                 else self._icons.icon(QFileInfo(first.path))
             )
-            self.icon.setPixmap(icon.pixmap(QSize(32, 32), ratio))
+            self.icon.setPixmap(icon.pixmap(QSize(ICON_SIZE, ICON_SIZE), ratio))
             self.name.setText(names[0])
             parent = first.path[: len(first.path) - len(names[0])].rstrip("\\")
             self.path.setText(parent if names[0] != first.path else "Drive")
         else:
-            self.icon.setPixmap(Icons.pixmap(Glyph.FILES, palette.muted, 32, ratio))
+            self.icon.setPixmap(
+                Icons.pixmap(Glyph.FILES, palette.muted, ICON_SIZE, ratio)
+            )
             self.name.setText(f"{len(specs)} items")
-            self.path.setText("Hover an item to see its path")
+            self.path.setText("")
         self.path.setToolTip("\n".join(spec.target.path for spec in specs))
         several = len(specs) > 1
         self.chips.setVisible(several)

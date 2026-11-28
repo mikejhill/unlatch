@@ -512,6 +512,8 @@ class TestVisualJourneys:
         original = hints.colorScheme()
         try:
             hints.setColorScheme(Qt.ColorScheme.Dark)
+            if hints.colorScheme() != Qt.ColorScheme.Dark:
+                pytest.skip("this Qt platform cannot override the color scheme")
             qtbot.waitUntil(lambda: DARK.window in window.styleSheet(), timeout=2_000)
             hints.setColorScheme(Qt.ColorScheme.Light)
             qtbot.waitUntil(lambda: LIGHT.window in window.styleSheet(), timeout=2_000)

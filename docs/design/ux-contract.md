@@ -29,8 +29,8 @@ behavior.
 | UX-20 | A failed check explains why and offers Try again, without repeating the message. | `test_failed_check_offers_retry` |
 | UX-21 | Add is a split button: the main part opens one picker for files or a folder (Add this folder); a separate chevron (or Alt+Down) offers Add files or Add folder. A divider marks the two click targets. | `test_main_part_adds_files_or_a_folder`, `test_chevron_opens_menu_of_add_choices`, `test_parts_are_separate_click_targets` |
 | UX-22 | A selected or hovered row is one continuous band across every column and the branch area, and its expand chevron stays visible. | `test_selection_is_one_band` |
-| UX-23 | End process keeps one name; when a hold is selected, its process row is lightly highlighted so it is clear which process End acts on. | `test_holding_process_is_highlighted_with_its_holds` |
-| UX-24 | Several processes can be selected (Ctrl or Shift) and ended together after one confirmation that lists them. | `test_ends_several_selected_processes` |
+| UX-23 | End process acts on the process behind the selection; when a hold is selected, its process row is lightly highlighted so it is clear which process End acts on. | `test_holding_process_is_highlighted_with_its_holds` |
+| UX-24 | Several processes can be selected (Ctrl or Shift); the button then reads "End processes (N)" and ends them after one confirmation that lists them. | `test_ends_several_selected_processes` |
 | UX-25 | Expand all and Collapse all are one click away (and Ctrl+Plus, Ctrl+Minus). | `test_expand_and_collapse_all` |
 | UX-26 | Copy cell copies the value under the pointer; copying a process with all its holds says so ("Copy WINWORD.EXE with all 3 holds"). | `test_copy_one_value_or_a_whole_process` |
 | UX-27 | Each checked item has its own remove button; Clear removes them all. | `test_remove_one_target` |
@@ -39,6 +39,7 @@ behavior.
 | UX-30 | The picker accepts files other programs have open (such as pagefile.sys) without a warning. | `tests/e2e/test_picker.py` |
 | UX-31 | Left moves from a hold to its process in one press from any column (and collapses an open process); Right expands a process, then moves to its first hold. | `test_left_arrow_goes_to_the_process_in_one_press` |
 | UX-32 | Checked items fit on one line; the rest collapse into a "+N more" chip at the end of that line, whose menu removes any of them. | `test_overflow_chip_ends_the_first_line` |
+| UX-33 | The process list gets most of the window: the item and summary cards take one line each, rows are compact, and the status bar appears only while it has a message. A 920 x 600 window shows at least 14 rows. | `test_list_gets_most_of_the_window` |
 
 ## Visual Design
 

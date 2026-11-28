@@ -704,7 +704,7 @@ class TestRoundTwo:
         with qtbot.waitSignal(window.report_shown, timeout=SCAN_MS):
             qtbot.keyClick(window, Qt.Key.Key_Delete)
 
-        assert label == "End process"
+        assert label == "End processes (2)"
         assert sorted(machine.processes.terminated) == [100, 200]
         assert "explorer.exe (PID 200" in machine.prompts.questions[0]
         assert "WINWORD.EXE (PID 100" in machine.prompts.questions[0]
@@ -848,3 +848,29 @@ class TestRoundThree:
             f"Remove {name}" for name in strip.overflow_names
         ]
         assert len(strip.visible_names) + len(strip.overflow_names) == len(paths)
+
+
+class TestRoundFour:
+    """Promises added after the 0.5.1 review."""
+
+    def test_list_gets_most_of_the_window(self, qtbot: QtBot, machine: Machine) -> None:
+        """UX-33: in a 920 x 600 window the list shows at least 14 rows."""
+        for index in range(40):
+            pid = 1000 + index
+            machine.processes.running[pid] = identity(pid, f"app{index}.exe")
+            machine.handles.names[(pid, 4)] = FILE
+        machine.hidden = {7}
+        window = MainWindow(machine.services())
+        qtbot.addWidget(window)
+        window.resize(920, 600)
+        window.show()
+        qtbot.waitExposed(window)
+        open_on(qtbot, window, FILE, r"C:\free\notes.docx")
+        tree = window.tree
+        first = tree.topLevelItem(0)
+        assert first is not None
+
+        rows = tree.viewport().height() // tree.visualItemRect(first).height()
+
+        assert rows >= 14, f"only {rows} rows fit"
+        assert window.statusBar().isVisible() is False, "no empty status line"

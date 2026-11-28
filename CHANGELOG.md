@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0](https://github.com/mikejhill/unlatch/compare/v0.2.0...v0.3.0) (2026-11-28)
+
+
+### Features
+
+* redesign the window around the answer, with light and dark themes ([#14](https://github.com/mikejhill/unlatch/issues/14)) ([fbc020f](https://github.com/mikejhill/unlatch/commit/fbc020f01fd249387d0ffcf4083ff441eb091ca1))
+
+
+### Documentation
+
+* install from PyPI ([#12](https://github.com/mikejhill/unlatch/issues/12)) ([726253d](https://github.com/mikejhill/unlatch/commit/726253d5846a2c17846d2fd6138dce00bb087fe3))
+
 ## [0.2.0](https://github.com/mikejhill/unlatch/compare/v0.1.0...v0.2.0) (2026-11-28)
 
 

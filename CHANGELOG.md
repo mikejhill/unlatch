@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.0](https://github.com/mikejhill/unlatch/compare/v0.3.1...v0.4.0) (2026-11-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* change the Explorer menu only on explicit shell commands ([#18](https://github.com/mikejhill/unlatch/issues/18))
+
+### Features
+
+* change the Explorer menu only on explicit shell commands ([#18](https://github.com/mikejhill/unlatch/issues/18)) ([b3b638a](https://github.com/mikejhill/unlatch/commit/b3b638a37c2931773e95f035deef6d4288221347))
+
 ## [0.3.1](https://github.com/mikejhill/unlatch/compare/v0.3.0...v0.3.1) (2026-11-28)
 
 

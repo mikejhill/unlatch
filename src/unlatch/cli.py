@@ -10,6 +10,15 @@ from enum import StrEnum
 from unlatch import APP_NAME, VERSION
 
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
+MENU_LABEL = "Check locks with Unlatch"
+EXPLORER_HELP = (
+    f"Explorer menu: Unlatch never changes the File Explorer menu on its own. "
+    f"Run 'unlatch shell install' once to add '{MENU_LABEL}' for your account "
+    "(no administrator rights needed), and run it again after an upgrade if "
+    "'unlatch shell status' says the entry is out of date. 'unlatch shell "
+    "uninstall' removes the entry, including any left by older versions; run it "
+    "before uninstalling Unlatch."
+)
 
 
 class Command(StrEnum):
@@ -75,6 +84,7 @@ class CommandLine:
             prog="unlatch",
             description=f"{APP_NAME}: find and free whatever is holding a file "
             "or folder on Windows.",
+            epilog=EXPLORER_HELP,
         )
         parser.add_argument(
             "--version", action="version", version=f"%(prog)s {VERSION}"
@@ -118,9 +128,16 @@ class CommandLine:
         gui.add_argument("paths", nargs="*", metavar="PATH", help="file or folder")
 
         shell = commands.add_parser(
-            Command.SHELL, help="manage the Explorer menu entry"
+            Command.SHELL,
+            help=f"add, remove, or check the '{MENU_LABEL}' Explorer menu entry",
+            description=EXPLORER_HELP,
         )
-        shell.add_argument("action", choices=[action.value for action in ShellAction])
+        shell.add_argument(
+            "action",
+            choices=[action.value for action in ShellAction],
+            help="install: add or update the entry; uninstall: remove it and any "
+            "entries from older versions; status: report it",
+        )
         return parser
 
     @staticmethod

@@ -62,22 +62,36 @@ uv tool install unlatch
 
 Or with pip: `pip install unlatch`. Wheels with build provenance are also
 attached to each [GitHub release](https://github.com/mikejhill/unlatch/releases).
-The first time Unlatch runs (any `unlatch` command, or `unlatch-gui`), it adds
-**Check locks with Unlatch** to the Explorer menu for your account, with no
-administrator rights needed. Later runs keep the entry pointing at the current
-version, so it survives `uv tool upgrade unlatch`. On Windows 11 it is under
-**Show more options** (Shift+F10), like other classic menu entries.
 
-Python installers cannot run code when a package is removed, so take the entry
-out before uninstalling:
+### Explorer Menu
+
+Unlatch never changes the File Explorer menu on its own. Add **Check locks with
+Unlatch** for your account (no administrator rights needed) with:
+
+```powershell
+unlatch shell install
+```
+
+On Windows 11 the entry is under **Show more options** (Shift+F10), like other
+classic menu entries.
+
+| Do this | Run |
+| --- | --- |
+| Add or update the entry | `unlatch shell install` |
+| See whether it is installed, current, or has leftovers | `unlatch shell status` |
+| Remove it, including entries older versions added | `unlatch shell uninstall` |
+
+After `uv tool upgrade unlatch`, run `unlatch shell status`; if it says the
+entry is out of date, run `unlatch shell install` again. Python installers
+cannot run code when a package is removed, so remove the entry first:
 
 ```powershell
 unlatch shell uninstall
 uv tool uninstall unlatch
 ```
 
-`unlatch shell uninstall` also stops Unlatch from adding the entry back;
-`unlatch shell install` turns it on again.
+Unlatch records every registry location any version has used, so `install` and
+`uninstall` always clear entries left behind by older versions.
 
 ## Use
 

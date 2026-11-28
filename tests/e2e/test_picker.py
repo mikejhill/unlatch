@@ -90,12 +90,12 @@ class Windows:
 
 def run_picker(mode: PickMode, drive: Callable[[int], None]) -> list[str]:
     """Show the picker while ``drive`` operates its window from another thread."""
-    errors: list[BaseException] = []
+    errors: list[Exception] = []
 
     def driver() -> None:
         try:
             drive(Windows.wait_for(TITLE))
-        except BaseException as err:  # noqa: BLE001 - reported to the test below
+        except Exception as err:  # noqa: BLE001 - reported to the test below
             errors.append(err)
         # Never leave a dialog open: close it if the steps did not
         deadline = time.monotonic() + 10

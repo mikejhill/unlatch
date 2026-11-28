@@ -160,6 +160,8 @@ only_mutate = [
     "src/unlatch/cli.py",
     "src/unlatch/commands.py",
 ]
+# The score script is tested by the unit suite
+also_copy = ["scripts/"]
 pytest_add_cli_args_test_selection = ["tests/unit/"]
 pytest_add_cli_args = ["-p", "no:randomly", "-p", "no:cacheprovider"]
 mutate_only_covered_lines = true

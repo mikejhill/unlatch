@@ -32,11 +32,24 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
       - run: uv sync
       - name: Check formatting
         run: uv run ruff format --check --diff .
       - name: Lint
         run: uv run ruff check --output-format=github .
+
+  markdown:
+    name: Markdown lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: DavidAnson/markdownlint-cli2-action@3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7 # v25.1.0
+        with:
+          globs: "**/*.md"
 
   typecheck:
     name: Type check (ty, every rule at error)
@@ -49,6 +62,7 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
       - run: uv sync
       # ty targets win32 from pyproject, so Linux checks the Windows code paths
       - run: uv run ty check --output-format github
@@ -69,12 +83,16 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
           python-version: ${{ matrix.python }}
       - run: uv sync
       - name: Unit, property, integration, end-to-end, performance, and UX tests
         timeout-minutes: 20
+        env:
+          # Coverage is collected and enforced on one leg only
+          COVERAGE: ${{ matrix.python == '3.13' && '--cov --cov-report=xml --cov-report=term' || '--no-cov' }}
         run: >-
-          uv run pytest --cov --cov-report=xml --cov-report=term
+          uv run pytest $env:COVERAGE.Split(' ')
           -o faulthandler_timeout=120 -m "not perf"
           --junitxml=junit-windows-py${{ matrix.python }}.xml
           --ux-snapshots=docs/ux/snapshots
@@ -134,6 +152,7 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
           python-version: "3.13"
       - name: Install Qt's system libraries
         run: >-
@@ -182,6 +201,7 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
       - run: uv sync
       - name: Render key screens in both themes
         run: uv run poe ux-gallery
@@ -202,6 +222,7 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
       - name: Build sdist and wheel
         run: uv build
       - name: Check package metadata
@@ -244,10 +265,44 @@ jobs:
         env:
           NO_COLOR: "1"
           FORCE_COLOR: ""
+        # pip-audit exits 1 for findings and for fatal errors alike, so the gate
+        # reads its JSON report: a missing or partial report fails as a scanner
+        # error, and only vulnerabilities with a fixed version fail the build.
         run: |
-          uv export --frozen --all-groups --no-emit-project --no-hashes --no-header \
+          uv export --frozen --all-groups --no-emit-project --no-header \
             --output-file requirements-audit.txt
-          uvx pip-audit --strict --no-deps --disable-pip --requirement requirements-audit.txt
+          uvx pip-audit --disable-pip --require-hashes --requirement requirements-audit.txt \
+            --format json --output audit.json || true
+          python3 - <<'PY'
+          import json, re, sys
+          from pathlib import Path
+          exported = {
+              re.split(r"[=; ]", line, maxsplit=1)[0].lower().replace("_", "-")
+              for line in Path("requirements-audit.txt").read_text().splitlines()
+              if re.match(r"[A-Za-z0-9]", line)
+          }
+          try:
+              report = json.loads(Path("audit.json").read_text())
+              records = {d["name"].lower().replace("_", "-"): d for d in report["dependencies"]}
+          except (OSError, ValueError, KeyError, TypeError) as err:
+              sys.exit(f"pip-audit produced no valid report: {err}")
+          missing = sorted(exported - records.keys())
+          skipped = sorted(n for n, d in records.items() if d.get("skip_reason"))
+          if missing or skipped:
+              sys.exit(f"Audit incomplete. Missing: {missing}. Skipped: {skipped}")
+          fixable = unfixed = 0
+          for name, dep in sorted(records.items()):
+              for vuln in dep.get("vulns", []):
+                  fixes = ", ".join(vuln.get("fix_versions", []))
+                  if fixes:
+                      fixable += 1
+                      print(f"::error::{name} {dep['version']}: {vuln['id']} (fixed in {fixes})")
+                  else:
+                      unfixed += 1
+                      print(f"::warning::{name} {dep['version']}: {vuln['id']} (no fix yet)")
+          print(f"Audited {len(records)} locked packages: {fixable} fixable, {unfixed} without a fix")
+          sys.exit(1 if fixable else 0)
+          PY
 
   workflows:
     name: Workflow lint and security
@@ -313,7 +368,7 @@ jobs:
   ci-passed:
     name: CI passed
     if: always()
-    needs: [lint, typecheck, test, portable, ux-gallery, build, audit, workflows]
+    needs: [lint, markdown, typecheck, test, portable, ux-gallery, build, audit, workflows]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

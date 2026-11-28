@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/mikejhill/unlatch/compare/v0.5.0...v0.5.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* keep chevrons, one-line chips, and steadier selection cues ([#22](https://github.com/mikejhill/unlatch/issues/22)) ([5da90e4](https://github.com/mikejhill/unlatch/commit/5da90e435942d23c0b5b695366e94f9d97d4eea3))
+
 ## [0.5.0](https://github.com/mikejhill/unlatch/compare/v0.4.0...v0.5.0) (2026-11-28)
 
 

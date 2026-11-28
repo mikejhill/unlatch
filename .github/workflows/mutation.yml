@@ -83,6 +83,10 @@ jobs:
             mutation-summary.md
             mutation-score.json
           if-no-files-found: warn
+      - name: Fail unless the score passed
+        env:
+          VERDICT: ${{ steps.report.outputs.verdict }}
+        run: test "$VERDICT" = pass
 
   alert:
     name: Raise or clear mutation alerts

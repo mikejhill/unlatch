@@ -11,7 +11,15 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QGuiApplication, QImage, QPainter, QPainterPath
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QGuiApplication,
+    QImage,
+    QImageWriter,
+    QPainter,
+    QPainterPath,
+)
 from PySide6.QtSvg import QSvgRenderer
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -46,7 +54,7 @@ class BrandRenderer:
         data = QByteArray()
         buffer = QBuffer(data)
         buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-        image.save(buffer, b"PNG")
+        QImageWriter(buffer, QByteArray(b"png")).write(image)
         return bytes(data.data())
 
     def write_ico(self, path: Path) -> None:
@@ -130,6 +138,13 @@ class BrandRenderer:
         painter.end()
         return image
 
+    @classmethod
+    def main(cls) -> None:
+        """Start Qt (needed for fonts) and render everything."""
+        application = QGuiApplication(sys.argv[:1])
+        cls().run()
+        application.quit()
+
     def run(self) -> None:
         """Write every derived asset."""
         for size in PNG_SIZES:
@@ -145,5 +160,4 @@ class BrandRenderer:
 
 
 if __name__ == "__main__":
-    app = QGuiApplication(sys.argv[:1])
-    BrandRenderer().run()
+    BrandRenderer.main()

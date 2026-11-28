@@ -19,11 +19,9 @@ class ProcessControl(Protocol):
 
     def current_identity(self, pid: int) -> ProcessIdentity | None:
         """Return the identity of the process now using ``pid``, or None."""
-        ...
 
     def terminate(self, pid: int) -> None:
         """Terminate a process and wait briefly for it to exit."""
-        ...
 
 
 class HandleControl(Protocol):
@@ -31,11 +29,9 @@ class HandleControl(Protocol):
 
     def resolve(self, pid: int, handle: int) -> str | None:
         """Return the path a handle names now, or None if it names no file."""
-        ...
 
     def close(self, pid: int, handle: int) -> None:
         """Close a handle inside another process."""
-        ...
 
 
 @dataclass(slots=True)

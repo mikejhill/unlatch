@@ -122,6 +122,7 @@ flowchart LR
 | `unlatch.core.matching` | Normalize Windows paths and decide whether a path is, or is inside, a target |
 | `unlatch.core.handle_table` | Parse the raw `SYSTEM_HANDLE_INFORMATION_EX` buffer |
 | `unlatch.core.watchdog` | Run a batch of possibly blocking calls, abandoning stalled ones |
+| `unlatch.core.devices` | Translate kernel device paths to drive, folder-mount, and network paths |
 | `unlatch.core.finder` | Combine hold sources into a `ScanReport` |
 | `unlatch.core.actions` | Verified end-process and release-handle actions |
 | `unlatch.core.instances` | Decide when a second launch joins the first window |
@@ -136,14 +137,30 @@ flowchart LR
 2. Read the system handle table once. Learn the `File` object type index by
    opening a probe file and finding that handle in the table.
 3. Keep only file handles of other processes. For each process, open it with
-   `PROCESS_DUP_HANDLE`, duplicate each handle, skip non-disk handles, and get
-   the final path. Cache names by kernel object address when it is visible.
+   `PROCESS_DUP_HANDLE`, duplicate each handle, and skip non-disk handles.
+   Read the kernel object name (`NtQueryObject`) and translate its device
+   prefix through a map of drive letters, folder mount points, and the network
+   provider (`\Device\Mup`). Fall back to `GetFinalPathNameByHandleW` for
+   unknown devices and for names that may hold 8.3 short components. Cache
+   names by kernel object address when it is visible, and skip objects that
+   stalled in an earlier scan.
 4. Collect program images and loaded modules for each process.
 5. Match every path against the targets: an exact match for a file, or a path
    inside the folder for a folder target.
 6. Group holds by process and attach name, user, and creation time.
 
-## 5. Out of Scope
+## 5. Prior Art
+
+| Project | What Unlatch took from it |
+| --- | --- |
+| [PowerToys File Locksmith](https://learn.microsoft.com/windows/powertoys/file-locksmith) | The need and the Explorer-first flow |
+| [ShowWhatProcessLocksFile](https://github.com/PolarGoose/ShowWhatProcessLocksFile) | Naming handles from kernel object names through a device map, which is about 2.5 times faster than `GetFinalPathNameByHandleW` and also names files on volumes mounted in folders and on network paths |
+
+Unlatch differs from both in verifying identity before every destructive
+action, offering handle release, reporting hidden processes, and shipping a
+scriptable CLI.
+
+## 6. Out of Scope
 
 - Kernel-mode or driver handles, and memory-mapped sections whose handle was
   closed.

@@ -7,9 +7,9 @@ pointers keep their full width on 64-bit Windows.
 from __future__ import annotations
 
 import ctypes
+import ctypes.wintypes
 import sys
 import threading
-from ctypes import wintypes
 
 from unlatch.exceptions import PlatformError
 
@@ -37,6 +37,8 @@ MAX_LONG_PATH = 32_768
 
 # NtQuerySystemInformation
 SYSTEM_EXTENDED_HANDLE_INFORMATION = 0x40
+OBJECT_NAME_INFORMATION = 0x1
+INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
 STATUS_SUCCESS = 0x0
 STATUS_INFO_LENGTH_MISMATCH = 0xC0000004
 
@@ -56,100 +58,148 @@ class Win32:
 
     # kernel32
     OpenProcess = kernel32.OpenProcess
-    OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
-    OpenProcess.restype = wintypes.HANDLE
+    OpenProcess.argtypes = (
+        ctypes.wintypes.DWORD,
+        ctypes.wintypes.BOOL,
+        ctypes.wintypes.DWORD,
+    )
+    OpenProcess.restype = ctypes.wintypes.HANDLE
 
     CloseHandle = kernel32.CloseHandle
-    CloseHandle.argtypes = (wintypes.HANDLE,)
-    CloseHandle.restype = wintypes.BOOL
+    CloseHandle.argtypes = (ctypes.wintypes.HANDLE,)
+    CloseHandle.restype = ctypes.wintypes.BOOL
 
     GetCurrentProcess = kernel32.GetCurrentProcess
     GetCurrentProcess.argtypes = ()
-    GetCurrentProcess.restype = wintypes.HANDLE
+    GetCurrentProcess.restype = ctypes.wintypes.HANDLE
 
     DuplicateHandle = kernel32.DuplicateHandle
     DuplicateHandle.argtypes = (
-        wintypes.HANDLE,
-        wintypes.HANDLE,
-        wintypes.HANDLE,
-        ctypes.POINTER(wintypes.HANDLE),
-        wintypes.DWORD,
-        wintypes.BOOL,
-        wintypes.DWORD,
+        ctypes.wintypes.HANDLE,
+        ctypes.wintypes.HANDLE,
+        ctypes.wintypes.HANDLE,
+        ctypes.POINTER(ctypes.wintypes.HANDLE),
+        ctypes.wintypes.DWORD,
+        ctypes.wintypes.BOOL,
+        ctypes.wintypes.DWORD,
     )
-    DuplicateHandle.restype = wintypes.BOOL
+    DuplicateHandle.restype = ctypes.wintypes.BOOL
 
     GetFileType = kernel32.GetFileType
-    GetFileType.argtypes = (wintypes.HANDLE,)
-    GetFileType.restype = wintypes.DWORD
+    GetFileType.argtypes = (ctypes.wintypes.HANDLE,)
+    GetFileType.restype = ctypes.wintypes.DWORD
 
     GetFinalPathNameByHandleW = kernel32.GetFinalPathNameByHandleW
     GetFinalPathNameByHandleW.argtypes = (
-        wintypes.HANDLE,
-        wintypes.LPWSTR,
-        wintypes.DWORD,
-        wintypes.DWORD,
+        ctypes.wintypes.HANDLE,
+        ctypes.wintypes.LPWSTR,
+        ctypes.wintypes.DWORD,
+        ctypes.wintypes.DWORD,
     )
-    GetFinalPathNameByHandleW.restype = wintypes.DWORD
+    GetFinalPathNameByHandleW.restype = ctypes.wintypes.DWORD
 
     QueryFullProcessImageNameW = kernel32.QueryFullProcessImageNameW
     QueryFullProcessImageNameW.argtypes = (
-        wintypes.HANDLE,
-        wintypes.DWORD,
-        wintypes.LPWSTR,
-        ctypes.POINTER(wintypes.DWORD),
+        ctypes.wintypes.HANDLE,
+        ctypes.wintypes.DWORD,
+        ctypes.wintypes.LPWSTR,
+        ctypes.POINTER(ctypes.wintypes.DWORD),
     )
-    QueryFullProcessImageNameW.restype = wintypes.BOOL
+    QueryFullProcessImageNameW.restype = ctypes.wintypes.BOOL
 
     EnumProcessModulesEx = kernel32.K32EnumProcessModulesEx
     EnumProcessModulesEx.argtypes = (
-        wintypes.HANDLE,
-        ctypes.POINTER(wintypes.HMODULE),
-        wintypes.DWORD,
-        ctypes.POINTER(wintypes.DWORD),
-        wintypes.DWORD,
+        ctypes.wintypes.HANDLE,
+        ctypes.POINTER(ctypes.wintypes.HMODULE),
+        ctypes.wintypes.DWORD,
+        ctypes.POINTER(ctypes.wintypes.DWORD),
+        ctypes.wintypes.DWORD,
     )
-    EnumProcessModulesEx.restype = wintypes.BOOL
+    EnumProcessModulesEx.restype = ctypes.wintypes.BOOL
 
     GetModuleFileNameExW = kernel32.K32GetModuleFileNameExW
     GetModuleFileNameExW.argtypes = (
-        wintypes.HANDLE,
-        wintypes.HMODULE,
-        wintypes.LPWSTR,
-        wintypes.DWORD,
+        ctypes.wintypes.HANDLE,
+        ctypes.wintypes.HMODULE,
+        ctypes.wintypes.LPWSTR,
+        ctypes.wintypes.DWORD,
     )
-    GetModuleFileNameExW.restype = wintypes.DWORD
+    GetModuleFileNameExW.restype = ctypes.wintypes.DWORD
 
     # ntdll
     NtQuerySystemInformation = ntdll.NtQuerySystemInformation
     NtQuerySystemInformation.argtypes = (
-        wintypes.ULONG,
+        ctypes.wintypes.ULONG,
         ctypes.c_void_p,
-        wintypes.ULONG,
-        ctypes.POINTER(wintypes.ULONG),
+        ctypes.wintypes.ULONG,
+        ctypes.POINTER(ctypes.wintypes.ULONG),
     )
-    NtQuerySystemInformation.restype = wintypes.ULONG
+    NtQuerySystemInformation.restype = ctypes.wintypes.ULONG
 
     # shell32
     IsUserAnAdmin = shell32.IsUserAnAdmin
     IsUserAnAdmin.argtypes = ()
-    IsUserAnAdmin.restype = wintypes.BOOL
+    IsUserAnAdmin.restype = ctypes.wintypes.BOOL
 
     ShellExecuteW = shell32.ShellExecuteW
     ShellExecuteW.argtypes = (
-        wintypes.HWND,
-        wintypes.LPCWSTR,
-        wintypes.LPCWSTR,
-        wintypes.LPCWSTR,
-        wintypes.LPCWSTR,
+        ctypes.wintypes.HWND,
+        ctypes.wintypes.LPCWSTR,
+        ctypes.wintypes.LPCWSTR,
+        ctypes.wintypes.LPCWSTR,
+        ctypes.wintypes.LPCWSTR,
         ctypes.c_int,
     )
     ShellExecuteW.restype = ctypes.c_void_p
 
     # user32
     AllowSetForegroundWindow = user32.AllowSetForegroundWindow
-    AllowSetForegroundWindow.argtypes = (wintypes.DWORD,)
-    AllowSetForegroundWindow.restype = wintypes.BOOL
+    AllowSetForegroundWindow.argtypes = (ctypes.wintypes.DWORD,)
+    AllowSetForegroundWindow.restype = ctypes.wintypes.BOOL
+
+    # Object names and volumes
+    NtQueryObject = ntdll.NtQueryObject
+    NtQueryObject.argtypes = (
+        ctypes.wintypes.HANDLE,
+        ctypes.wintypes.ULONG,
+        ctypes.c_void_p,
+        ctypes.wintypes.ULONG,
+        ctypes.POINTER(ctypes.wintypes.ULONG),
+    )
+    NtQueryObject.restype = ctypes.wintypes.ULONG
+
+    QueryDosDeviceW = kernel32.QueryDosDeviceW
+    QueryDosDeviceW.argtypes = (
+        ctypes.wintypes.LPCWSTR,
+        ctypes.wintypes.LPWSTR,
+        ctypes.wintypes.DWORD,
+    )
+    QueryDosDeviceW.restype = ctypes.wintypes.DWORD
+
+    FindFirstVolumeW = kernel32.FindFirstVolumeW
+    FindFirstVolumeW.argtypes = (ctypes.wintypes.LPWSTR, ctypes.wintypes.DWORD)
+    FindFirstVolumeW.restype = ctypes.wintypes.HANDLE
+
+    FindNextVolumeW = kernel32.FindNextVolumeW
+    FindNextVolumeW.argtypes = (
+        ctypes.wintypes.HANDLE,
+        ctypes.wintypes.LPWSTR,
+        ctypes.wintypes.DWORD,
+    )
+    FindNextVolumeW.restype = ctypes.wintypes.BOOL
+
+    FindVolumeClose = kernel32.FindVolumeClose
+    FindVolumeClose.argtypes = (ctypes.wintypes.HANDLE,)
+    FindVolumeClose.restype = ctypes.wintypes.BOOL
+
+    GetVolumePathNamesForVolumeNameW = kernel32.GetVolumePathNamesForVolumeNameW
+    GetVolumePathNamesForVolumeNameW.argtypes = (
+        ctypes.wintypes.LPCWSTR,
+        ctypes.wintypes.LPWSTR,
+        ctypes.wintypes.DWORD,
+        ctypes.POINTER(ctypes.wintypes.DWORD),
+    )
+    GetVolumePathNamesForVolumeNameW.restype = ctypes.wintypes.BOOL
 
     @staticmethod
     def last_error(context: str) -> PlatformError:
@@ -159,10 +209,12 @@ class Win32:
 
 
 class ThreadBuffer(threading.local):
-    """A long-path buffer that each thread gets its own copy of."""
+    """Long-path buffers that each thread gets its own copy of."""
 
     def __init__(self) -> None:
         self.buffer = ctypes.create_unicode_buffer(MAX_LONG_PATH)
+        # OBJECT_NAME_INFORMATION: a UNICODE_STRING header plus up to 32 K chars
+        self.object_buffer = ctypes.create_string_buffer(2 * MAX_LONG_PATH + 64)
 
 
 class OwnedHandle:

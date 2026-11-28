@@ -35,7 +35,6 @@ class HoldSource(Protocol):
 
     def collect(self, matcher: TargetMatcher, exclude: frozenset[int]) -> SourceResult:
         """Find holds on the matcher's targets, skipping excluded PIDs."""
-        ...
 
 
 class ProcessDirectory(Protocol):
@@ -43,7 +42,6 @@ class ProcessDirectory(Protocol):
 
     def identify(self, pid: int) -> ProcessIdentity:
         """Return the identity of a running process."""
-        ...
 
 
 class LockFinder:

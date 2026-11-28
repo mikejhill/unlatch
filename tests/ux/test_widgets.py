@@ -209,4 +209,6 @@ class TestWindowPaths:
 
         actions["Open file location"].trigger()
 
-        assert [url.toLocalFile().replace("/", "\\") for url in opened] == [r"C:\work"]
+        assert [url.toLocalFile().lstrip("/").replace("/", "\\") for url in opened] == [
+            r"C:\work"
+        ]

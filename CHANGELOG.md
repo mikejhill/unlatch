@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/mikejhill/unlatch/compare/v0.5.1...v0.6.0) (2026-11-28)
+
+
+### Features
+
+* give the process list most of the window ([#24](https://github.com/mikejhill/unlatch/issues/24)) ([6779d26](https://github.com/mikejhill/unlatch/commit/6779d261ac26fdc97fec65ba8491d76090648c73))
+
 ## [0.5.1](https://github.com/mikejhill/unlatch/compare/v0.5.0...v0.5.1) (2026-11-28)
 
 

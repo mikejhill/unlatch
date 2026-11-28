@@ -38,3 +38,4 @@ mutants/
 # Local scratch and generated review images
 .tmp/
 docs/ux/snapshots/
+docs/ux/gallery/

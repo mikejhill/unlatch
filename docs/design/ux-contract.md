@@ -9,12 +9,12 @@ behavior.
 | --- | --- | --- |
 | UX-01 | With no targets, the window invites the user to drop files or folders, or add them with buttons. | `test_empty_window_invites_targets` |
 | UX-02 | The window never freezes: a scan runs in the background, a progress page shows while it runs, and the window keeps responding. | `test_scan_runs_in_background` |
-| UX-03 | When nothing holds the targets, the window says so plainly and that the user can now rename, move, or delete them. | `test_free_target_says_so` |
-| UX-04 | Results list each holding program with its name, PID, and user, and each thing it holds with a plain-language kind. A headline states how many programs hold the targets. | `test_results_list_programs_and_holds` |
+| UX-03 | When nothing holds the targets, the window says so plainly, says the user can now rename, move, or delete them, and warns when hidden processes could still hold them. | `test_free_target_says_so` |
+| UX-04 | The answer comes first: a headline names the target and how many processes hold it, above counts and timing. Results list each process with its icon, name, PID, and user, and each thing it holds with a plain-language kind. | `test_results_list_programs_and_holds` |
 | UX-05 | Ending a program asks first, naming the program and PID. Cancel is the default, and cancelling changes nothing. | `test_end_process_asks_and_cancel_keeps_running` |
 | UX-06 | After an action, the window scans again by itself and shows the new state. | `test_end_process_then_rescans` |
 | UX-07 | When an action is refused (the program changed or Windows denied it), the reason is shown and the list is refreshed. | `test_refused_action_explains_and_refreshes` |
-| UX-08 | When not running as administrator, a banner says some programs are hidden, and the status bar counts them. The banner is absent when elevated. | `test_visibility_banner_and_hidden_count` |
+| UX-08 | When not running as administrator, a note under the answer says some processes are hidden, and the counts include how many. The note is absent when elevated. | `test_visibility_banner_and_hidden_count` |
 | UX-09 | Restart as administrator reopens on the same targets and closes this window; if the user declines the prompt, the window stays and says why. | `test_restart_elevated_keeps_targets`, `test_declined_elevation_keeps_window` |
 | UX-10 | Every main action has a key: F5 refresh, Delete end process, Ctrl+F filter, Ctrl+C copy, Escape clears the filter and then closes. | `test_keyboard_shortcuts` |
 | UX-11 | Typing in the filter hides programs whose name, PID, user, and paths do not contain the text. | `test_filter_hides_non_matching` |
@@ -23,3 +23,22 @@ behavior.
 | UX-14 | The selected program stays selected across a refresh. | `test_selection_survives_refresh` |
 | UX-15 | Copy puts the selected program's details, or the whole report, on the clipboard as text. | `test_copy_details` |
 | UX-16 | The title names the first target and how many more there are. | `test_title_names_targets` |
+| UX-17 | A status icon beside the answer shows the outcome at a glance: a closed lock when held, an open lock when free. | `test_answer_icon_matches_the_outcome`, `test_free_target_shows_open_lock` |
+| UX-18 | With nothing to check, the window shows only the invitation and the two ways to add files or folders. | `test_empty_window_offers_add_buttons` |
+| UX-19 | The window follows Windows' light or dark app mode, including when it changes while open. | `test_follows_windows_color_scheme` |
+| UX-20 | A failed check explains why and offers Try again, without repeating the message. | `test_failed_check_offers_retry` |
+
+## Visual Design
+
+- **Hierarchy:** what is checked (target card), then the answer (summary card),
+  then the evidence (the list). Actions sit where they apply: Refresh with the
+  answer, End process with the list, Restart as administrator with the note
+  about hidden processes.
+- **Color carries meaning only:** brass for the primary action and links, red
+  for ending a process, amber for held, green for free.
+- **Icons** are original line glyphs drawn on a 24-unit grid in
+  `unlatch.gui.icons`, tinted per theme; program icons come from Windows.
+- **Themes** live in `unlatch.gui.theme`; both palettes keep body text at
+  WCAG AA contrast against their surfaces.
+- Review changes with `uv run poe ux-gallery`, which renders each state in
+  light and dark into `docs/ux/gallery`.

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/mikejhill/unlatch/compare/v0.3.0...v0.3.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* make the Explorer menu entry work and keep it registered ([#15](https://github.com/mikejhill/unlatch/issues/15)) ([5335a9c](https://github.com/mikejhill/unlatch/commit/5335a9c0d75b044fc194e7f1e0f8772a7da5a0c2))
+
 ## [0.3.0](https://github.com/mikejhill/unlatch/compare/v0.2.0...v0.3.0) (2026-11-28)
 
 

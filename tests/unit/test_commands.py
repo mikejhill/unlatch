@@ -11,7 +11,14 @@ import pytest
 
 from tests.builders import FILE, FakeHandles, FakeProcesses, LiveSource, identity, spec
 from unlatch.cli import Command, Settings, ShellAction
-from unlatch.commands import EXIT_ERROR, EXIT_HELD, EXIT_OK, CommandRunner, Services
+from unlatch.commands import (
+    EXIT_ERROR,
+    EXIT_HELD,
+    EXIT_OK,
+    CommandRunner,
+    Services,
+    ShellStatus,
+)
 from unlatch.core.actions import LockActions
 from unlatch.core.finder import LockFinder
 from unlatch.core.matching import TargetSpec
@@ -31,21 +38,27 @@ class FakeResolver:
 
 @dataclass
 class FakeShell:
-    """Records Explorer integration calls."""
+    """An Explorer integration whose state the test sets."""
 
     installed: bool = False
+    current: bool = True
+    stale: tuple[str, ...] = ()
 
-    def install(self) -> None:
-        """Mark installed."""
-        self.installed = True
+    def install(self) -> tuple[str, ...]:
+        """Mark installed and current; report stale keys removed."""
+        removed, self.stale = self.stale, ()
+        self.installed, self.current = True, True
+        return removed
 
-    def uninstall(self) -> None:
-        """Mark uninstalled."""
-        self.installed = False
+    def uninstall(self) -> tuple[str, ...]:
+        """Mark uninstalled; report what was there."""
+        removed = (("current",) if self.installed else ()) + self.stale
+        self.installed, self.stale = False, ()
+        return removed
 
-    def is_installed(self) -> bool:
-        """Report state."""
-        return self.installed
+    def status(self) -> ShellStatus:
+        """Report the configured state."""
+        return ShellStatus(self.installed, self.installed and self.current, self.stale)
 
 
 @dataclass
@@ -270,7 +283,20 @@ class TestShellAndGui:
         world.run(Command.SHELL, shell_action=ShellAction.STATUS)
 
         assert world.shell.installed is True
-        assert world.out.getvalue().endswith("Explorer menu entry: installed\n")
+        assert world.out.getvalue() == (
+            "Added 'Check locks with Unlatch' to the Explorer menu.\n"
+            "Explorer menu entry: installed\n"
+        )
+
+    def test_install_reports_stale_entries_removed(self, world: World) -> None:
+        """Install says how many leftover entries from older versions it removed."""
+        world.shell.stale = ("old-a", "old-b")
+
+        world.run(Command.SHELL, shell_action=ShellAction.INSTALL)
+
+        assert world.out.getvalue().endswith(
+            "Removed 2 entries left by older versions.\n"
+        )
 
     def test_uninstall(self, world: World) -> None:
         """Uninstall removes the entry."""
@@ -279,13 +305,37 @@ class TestShellAndGui:
         world.run(Command.SHELL, shell_action=ShellAction.UNINSTALL)
 
         assert world.shell.installed is False
-        assert world.out.getvalue().startswith("Removed the Explorer menu entry.")
+        assert world.out.getvalue() == "Removed the Explorer menu entry.\n"
 
-    def test_status_defaults_when_no_action(self, world: World) -> None:
-        """A shell command without an action reports status."""
+    def test_uninstall_when_absent(self, world: World) -> None:
+        """Uninstall with nothing to remove says so."""
+        world.run(Command.SHELL, shell_action=ShellAction.UNINSTALL)
+
+        assert world.out.getvalue() == "The Explorer menu entry was not installed.\n"
+
+    def test_status_not_installed_says_how_to_add(self, world: World) -> None:
+        """A shell command without an action reports status and the next step."""
         world.run(Command.SHELL)
 
-        assert world.out.getvalue() == "Explorer menu entry: not installed\n"
+        assert world.out.getvalue() == (
+            "Explorer menu entry: not installed. "
+            "To add it, run: unlatch shell install\n"
+        )
+
+    def test_status_out_of_date_and_stale(self, world: World) -> None:
+        """Status flags an outdated entry and leftovers from older versions."""
+        world.shell.installed = True
+        world.shell.current = False
+        world.shell.stale = ("old",)
+
+        world.run(Command.SHELL, shell_action=ShellAction.STATUS)
+
+        assert world.out.getvalue() == (
+            "Explorer menu entry: installed but out of date. "
+            "To update it, run: unlatch shell install\n"
+            "1 entries from older versions remain. "
+            "To remove them, run: unlatch shell uninstall\n"
+        )
 
     def test_gui_receives_paths(self, world: World) -> None:
         """Gui hands its paths to the window launcher and returns its code."""

@@ -8,12 +8,11 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol, TextIO
 
-from unlatch.cli import Command, Settings, ShellAction
+from unlatch.cli import MENU_LABEL, Command, Settings, ShellAction
 from unlatch.core.actions import ActionSummary
 from unlatch.core.matching import TargetSpec
 from unlatch.engine import Engine
 from unlatch.exceptions import AppError
-from unlatch.menu_sync import MenuPreference, PreferenceStore
 from unlatch.models import ScanReport
 from unlatch.output import ReportFormatter
 
@@ -24,17 +23,26 @@ EXIT_ERROR = 1
 EXIT_HELD = 3
 
 
+@dataclass(frozen=True, slots=True)
+class ShellStatus:
+    """The state of the Explorer menu entry."""
+
+    installed: bool
+    current: bool
+    stale: tuple[str, ...] = ()
+
+
 class Shell(Protocol):
     """Explorer integration operations."""
 
-    def install(self) -> None:
-        """Add the menu entry."""
+    def install(self) -> tuple[str, ...]:
+        """Add the current entry; return stale keys removed on the way."""
 
-    def uninstall(self) -> None:
-        """Remove the menu entry."""
+    def uninstall(self) -> tuple[str, ...]:
+        """Remove every entry any version added; return the keys removed."""
 
-    def is_installed(self) -> bool:
-        """True when the entry is present."""
+    def status(self) -> ShellStatus:
+        """Report the entry's state."""
 
 
 class Resolver(Protocol):
@@ -52,7 +60,6 @@ class Services:
     resolver: Resolver
     shell: Callable[[], Shell]
     gui: Callable[[Sequence[str]], int]
-    preferences: PreferenceStore | None = None
 
 
 class CommandRunner:
@@ -141,24 +148,40 @@ class CommandRunner:
     def _shell(self, action: ShellAction) -> int:
         """Install, uninstall, or report the Explorer menu entry."""
         shell = self._services.shell()
-        preferences = self._services.preferences
         if action is ShellAction.INSTALL:
-            shell.install()
-            if preferences is not None:
-                preferences.save(MenuPreference.AUTO)
-            self._out.write("Added 'Check locks with Unlatch' to the Explorer menu.\n")
+            stale = shell.install()
+            self._out.write(f"Added '{MENU_LABEL}' to the Explorer menu.\n")
+            if stale:
+                self._out.write(
+                    f"Removed {len(stale)} entries left by older versions.\n"
+                )
         elif action is ShellAction.UNINSTALL:
-            shell.uninstall()
-            if preferences is not None:
-                preferences.save(MenuPreference.OFF)
+            removed = shell.uninstall()
             self._out.write(
-                "Removed the Explorer menu entry. Unlatch will not add it again "
-                "until you run: unlatch shell install\n"
+                "Removed the Explorer menu entry.\n"
+                if removed
+                else "The Explorer menu entry was not installed.\n"
             )
         else:
-            state = "installed" if shell.is_installed() else "not installed"
-            self._out.write(f"Explorer menu entry: {state}\n")
+            self._out.write(self._status_text(shell.status()))
         return EXIT_OK
+
+    @staticmethod
+    def _status_text(status: ShellStatus) -> str:
+        """Describe the entry and what to run next."""
+        if not status.installed:
+            line = "not installed. To add it, run: unlatch shell install"
+        elif status.current:
+            line = "installed"
+        else:
+            line = "installed but out of date. To update it, run: unlatch shell install"
+        text = f"Explorer menu entry: {line}\n"
+        if status.stale:
+            text += (
+                f"{len(status.stale)} entries from older versions remain. "
+                f"To remove them, run: unlatch shell uninstall\n"
+            )
+        return text
 
     def _report(self, engine: Engine, paths: Sequence[str]) -> ScanReport:
         """Resolve the paths and scan them."""

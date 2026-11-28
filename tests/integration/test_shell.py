@@ -9,9 +9,14 @@ from pathlib import Path
 
 import pytest
 
+from unlatch.commands import ShellStatus
 from unlatch.exceptions import PlatformError
-from unlatch.menu_sync import DISABLE_ENV, MenuSync, PreferenceStore
-from unlatch.native.shell import LOCATIONS, MENU_TEXT, ShellIntegration
+from unlatch.native.shell import (
+    HISTORIC_KEYS,
+    LOCATIONS,
+    MENU_TEXT,
+    ShellIntegration,
+)
 
 TEST_ROOT = r"Software\UnlatchTests"
 
@@ -95,14 +100,16 @@ class TestShellIntegration:
 
         assert shell.is_installed() is False
 
-    def test_uninstall_refuses_key_with_foreign_subkeys(self, root: str) -> None:
-        """A verb key holding unexpected subkeys is reported, not wiped."""
+    def test_uninstall_removes_whole_verb_tree(self, root: str) -> None:
+        """Uninstall removes Unlatch's keys even if they gained subkeys."""
         shell = ShellIntegration(root)
         shell.install()
         winreg.CreateKey(winreg.HKEY_CURRENT_USER, rf"{root}\*\shell\Unlatch\extra")
 
-        with pytest.raises(PlatformError, match="Could not remove"):
-            shell.uninstall()
+        removed = shell.uninstall()
+
+        assert len(removed) == len(LOCATIONS)
+        assert shell.status().installed is False
 
     def test_install_reports_unwritable_root(self) -> None:
         """A root that cannot be written raises PlatformError."""
@@ -171,18 +178,47 @@ class TestCurrentEntry:
         assert not MENU_TEXT.endswith(("?", ".", "…"))
 
 
-class TestMenuSyncNative:
-    """Start-up syncing against a disposable registry root."""
+class TestHistoricEntries:
+    """Uninstall and install always clear entries written by older versions."""
 
-    def test_sync_registers_then_leaves_current_entry(
-        self, root: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """The first sync writes the entry; the next finds it current."""
-        monkeypatch.delenv(DISABLE_ENV, raising=False)
-        sync = MenuSync(ShellIntegration(root), PreferenceStore(tmp_path / "s.json"))
+    OLD_KEY = r"Folder\shell\UnlatchLegacy"
 
-        first = sync.sync()
-        second = sync.sync()
+    def write_old_entry(self, root: str) -> None:
+        """Simulate a menu key that an older version wrote elsewhere."""
+        winreg.CreateKey(winreg.HKEY_CURRENT_USER, rf"{root}\{self.OLD_KEY}\command")
 
-        assert (first, second) == (True, False)
-        assert ShellIntegration(root).is_current() is True
+    def shell(self, root: str) -> ShellIntegration:
+        """An integration that knows the old key as historic."""
+        return ShellIntegration(root, historic=(*HISTORIC_KEYS, self.OLD_KEY))
+
+    def test_uninstall_removes_historic_entries(self, root: str) -> None:
+        """Entries from older versions go away with uninstall."""
+        self.write_old_entry(root)
+        shell = self.shell(root)
+
+        removed = shell.uninstall()
+
+        assert removed == (self.OLD_KEY,)
+        assert shell.status() == ShellStatus(installed=False, current=False)
+
+    def test_install_replaces_historic_entries(self, root: str) -> None:
+        """Install clears old entries and writes the current one."""
+        self.write_old_entry(root)
+        shell = self.shell(root)
+
+        stale = shell.install()
+
+        assert stale == (self.OLD_KEY,)
+        assert shell.status() == ShellStatus(installed=True, current=True)
+
+    def test_status_reports_historic_entries(self, root: str) -> None:
+        """Status lists leftovers so the user knows to clean up."""
+        self.write_old_entry(root)
+
+        assert self.shell(root).status().stale == (self.OLD_KEY,)
+
+    def test_every_current_key_is_recorded_as_historic(self) -> None:
+        """A location or verb change must append its key to HISTORIC_KEYS."""
+        current = {location.verb_key for location in LOCATIONS}
+
+        assert current <= set(HISTORIC_KEYS), current - set(HISTORIC_KEYS)

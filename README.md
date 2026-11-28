@@ -9,6 +9,7 @@
 </picture>
 
 [![CI](https://github.com/mikejhill/unlatch/actions/workflows/ci.yml/badge.svg)](https://github.com/mikejhill/unlatch/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/unlatch.svg)](https://pypi.org/project/unlatch/)
 [![Release](https://img.shields.io/github/v/release/mikejhill/unlatch)](https://github.com/mikejhill/unlatch/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/mikejhill/unlatch/blob/main/LICENSE)
 
@@ -49,11 +50,12 @@ independent Python implementation that installs on its own.
 Requires Windows 10 or later and Python 3.13 or later.
 
 ```powershell
-uv tool install git+https://github.com/mikejhill/unlatch
+uv tool install unlatch
 ```
 
-Wheels are also attached to each [GitHub release](https://github.com/mikejhill/unlatch/releases)
-(`uv tool install <wheel URL>`). Then add the Explorer menu entry:
+Or with pip: `pip install unlatch`. Wheels with build provenance are also
+attached to each [GitHub release](https://github.com/mikejhill/unlatch/releases).
+Then add the Explorer menu entry:
 
 ```powershell
 unlatch shell install

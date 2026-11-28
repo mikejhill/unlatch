@@ -74,6 +74,12 @@ class Theme:
         return LIGHT
 
     @staticmethod
+    def rgba(color: str, alpha: int) -> str:
+        """Convert a ``#RRGGBB`` color and an alpha (0 to 255) for a style sheet."""
+        red, green, blue = (int(color[i : i + 2], 16) for i in (1, 3, 5))
+        return f"rgba({red}, {green}, {blue}, {alpha})"
+
+    @staticmethod
     def style_sheet(p: Palette) -> str:
         """The window's style sheet for palette ``p``."""
         return f"""
@@ -155,15 +161,35 @@ class Theme:
             outline: none;
         }}
         QListWidget#targets {{ border: none; padding: 0; background: transparent; }}
-        QTreeWidget::item, QListWidget::item {{
-            padding: 3px 4px;
-            border-radius: 6px;
+        QTreeWidget::item {{ padding: 3px 4px; border: none; }}
+        QTreeWidget::item:hover, QTreeWidget::branch:hover {{
+            background: {p.raised};
         }}
-        QTreeWidget::item:hover, QListWidget::item:hover {{ background: {p.raised}; }}
-        QTreeWidget::item:selected, QListWidget::item:selected {{
+        QTreeWidget::item:selected, QTreeWidget::branch:selected {{
             background: {p.selection};
             color: {p.text};
         }}
+        #chip {{
+            background: {p.raised};
+            border: 1px solid {p.border};
+            border-radius: 12px;
+        }}
+        QToolButton#chipRemove {{
+            border: none;
+            background: transparent;
+            padding: 0 6px;
+            color: {p.muted};
+            font-weight: 600;
+        }}
+        QToolButton#chipRemove:hover {{ color: {p.danger}; }}
+        QToolButton#chipMore {{ border-radius: 12px; padding: 2px 10px; }}
+        #dropOverlay {{
+            background: {Theme.rgba(p.window, 250)};
+            border: 2px dashed {p.accent};
+            border-radius: 12px;
+        }}
+        #dropTitle {{ font-size: 15pt; font-weight: 600; }}
+        #dropDetail {{ color: {p.muted}; }}
         QHeaderView::section {{
             background: {p.surface};
             color: {p.muted};

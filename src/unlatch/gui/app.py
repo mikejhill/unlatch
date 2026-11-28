@@ -21,6 +21,8 @@ from unlatch.targets import TargetResolver
 
 logger = logging.getLogger(__name__)
 
+APP_USER_MODEL_ID = "MikeHill.Unlatch"
+
 
 class WindowManager:
     """Open windows, and put each burst of launches in one window."""
@@ -69,9 +71,46 @@ class GuiApplication:
         """The application icon."""
         return QIcon(str(files("unlatch") / "assets" / "unlatch.ico"))
 
+    @staticmethod
+    def set_taskbar_identity() -> None:
+        """Group Unlatch's windows as Unlatch, not with other pythonw.exe apps.
+
+        Windows groups taskbar buttons by AppUserModelID, which defaults to
+        the executable; every pythonw.exe app would otherwise share one group.
+        """
+        if sys.platform != "win32":
+            return
+        import ctypes  # noqa: PLC0415 - Windows only
+
+        result = ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+            ctypes.c_wchar_p(APP_USER_MODEL_ID)
+        )
+        if result != 0:
+            logger.warning(
+                "Could not set the taskbar identity (%#x)", result & 0xFFFFFFFF
+            )
+
+    @staticmethod
+    def taskbar_identity() -> str | None:
+        """The process's explicit AppUserModelID, if one is set."""
+        if sys.platform != "win32":
+            return None
+        import ctypes  # noqa: PLC0415 - Windows only
+
+        value = ctypes.c_wchar_p()
+        if ctypes.windll.shell32.GetCurrentProcessExplicitAppUserModelID(
+            ctypes.byref(value)
+        ):
+            return None
+        try:
+            return value.value
+        finally:
+            ctypes.windll.ole32.CoTaskMemFree(value)
+
     @classmethod
     def launch(cls, paths: Sequence[str]) -> int:
         """Show the window on ``paths`` (or hand them to a running window)."""
+        cls.set_taskbar_identity()
         app = QApplication.instance() or QApplication([sys.argv[0]])
         if not isinstance(app, QApplication):
             raise AppError("A non-GUI Qt application is already running")

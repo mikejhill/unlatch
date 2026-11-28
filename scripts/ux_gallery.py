@@ -13,7 +13,8 @@ import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
+from PySide6.QtGui import QDragEnterEvent
 from PySide6.QtWidgets import QApplication
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -94,7 +95,26 @@ class Gallery:
         held = self._window()
         held.add_paths([FILE, FOLDER])
         self._settle(held)
+        self._select_first_hold(held)
         save(held, "results")
+        dragging = self._window()
+        dragging.add_paths([FILE])
+        self._settle(dragging)
+        mime = QMimeData()
+        mime.setUrls(
+            [QUrl.fromLocalFile(str(ROOT / "README.md")), QUrl.fromLocalFile(str(ROOT))]
+        )
+        dragging.dragEnterEvent(
+            QDragEnterEvent(
+                QPointF(40, 40),
+                Qt.DropAction.CopyAction,
+                mime,
+                Qt.MouseButton.LeftButton,
+                Qt.KeyboardModifier.NoModifier,
+            )
+        )
+        self._app.processEvents()
+        save(dragging, "drop")
         free = self._window()
         free.add_paths([r"C:\work\budget.xlsx"])
         self._settle(free)
@@ -105,6 +125,14 @@ class Gallery:
             self._app.processEvents()
         save(failing, "error")
         return saved
+
+    def _select_first_hold(self, window: MainWindow) -> None:
+        """Select a hold row, as a user reviewing what a process holds would."""
+        last = window.tree.topLevelItem(window.tree.topLevelItemCount() - 1)
+        child = last.child(0) if last is not None else None
+        if child is not None:
+            window.tree.setCurrentItem(child)
+        self._app.processEvents()
 
     def _failing_services(self) -> WindowServices:
         """Services whose scan always fails."""

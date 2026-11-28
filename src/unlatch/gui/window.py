@@ -14,6 +14,7 @@ from PySide6.QtGui import (
     QColor,
     QDesktopServices,
     QDragEnterEvent,
+    QDragLeaveEvent,
     QDropEvent,
     QFont,
     QGuiApplication,
@@ -22,7 +23,6 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QFileDialog,
     QFileIconProvider,
     QHBoxLayout,
     QHeaderView,
@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QStackedWidget,
+    QToolButton,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -43,19 +44,25 @@ from unlatch import APP_NAME
 from unlatch.core.matching import TargetSpec, WindowsPath
 from unlatch.exceptions import AppError
 from unlatch.gui.icons import Glyph, Icons
+from unlatch.gui.overlay import DropOverlay
+from unlatch.gui.pickers import Pickers
 from unlatch.gui.prompts import DialogPrompts, Prompts
 from unlatch.gui.scanner import ScanController, ScanFunction
+from unlatch.gui.targets import TargetCard
 from unlatch.gui.theme import Theme
-from unlatch.gui.widgets import Card, GlyphLabel, SplitButton, StatePage, SummaryCard
+from unlatch.gui.widgets import GlyphLabel, StatePage, SummaryCard
 from unlatch.models import Hold, HoldingProcess, HoldKind, ScanReport
 from unlatch.output import ReportFormatter
+from unlatch.picking import PickMode
 
 logger = logging.getLogger(__name__)
 
 PROCESS_ROLE = Qt.ItemDataRole.UserRole
 HOLD_ROLE = Qt.ItemDataRole.UserRole + 1
 COLUMNS = ("Process", "PID", "User", "Holds")
-NAMES_SHOWN = 3  # target names listed before "and N more"
+NAMES_IN_PROMPT = 5  # processes named in the End process prompt
+PROCESS_CELLS = ("process name", "PID", "user", "hold count")
+HOLD_CELLS = ("hold type", "", "", "path")
 
 
 class Actions(Protocol):
@@ -79,6 +86,7 @@ class WindowServices:
     relaunch_elevated: Callable[[Sequence[str]], None] | None = None
     prompts: Prompts = field(default_factory=DialogPrompts)
     open_url: Callable[[QUrl], bool] = QDesktopServices.openUrl
+    pick: Callable[[PickMode, QWidget], list[str]] = Pickers.pick
 
 
 class Page:
@@ -142,6 +150,17 @@ class MainWindow(QMainWindow):
         return self._summary.detail.text()
 
     @property
+    def hidden_note(self) -> str | None:
+        """The note about hidden processes, or None when it is not shown."""
+        banner = self._summary.banner
+        return self._summary.banner_text.text() if banner.isVisibleTo(self) else None
+
+    @property
+    def drop_overlay_text(self) -> str | None:
+        """What the drop overlay says, or None while no drag is over the window."""
+        return self._overlay.title.text() if self._overlay.isVisibleTo(self) else None
+
+    @property
     def status_glyph(self) -> Glyph | None:
         """The status icon beside the answer, or None while it is hidden."""
         return self._summary.icon.glyph if self._summary.isVisible() else None
@@ -194,7 +213,10 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(central)
         layout.setContentsMargins(20, 16, 20, 8)
         layout.setSpacing(12)
-        self._target_card = self._build_target_card()
+        self._target_card = TargetCard(central)
+        self._target_card.add_requested.connect(self._add)
+        self._target_card.remove_requested.connect(self._remove_target)
+        self._target_card.clear_requested.connect(self._clear_targets)
         layout.addWidget(self._target_card)
         self._summary = SummaryCard(central)
         self._summary.refresh_button.clicked.connect(self.refresh)
@@ -220,42 +242,9 @@ class MainWindow(QMainWindow):
         self._pages.addWidget(self._error_page)
         layout.addWidget(self._pages, 1)
         self.setCentralWidget(central)
+        self._overlay = DropOverlay(central)
         self._build_actions()
         self.statusBar().setSizeGripEnabled(True)
-
-    def _build_target_card(self) -> Card:
-        """What is being checked, with the ways to change it."""
-        card = Card(self)
-        row = QHBoxLayout(card)
-        row.setContentsMargins(14, 10, 10, 10)
-        row.setSpacing(12)
-        self._target_icon = QLabel(card)
-        self._target_icon.setFixedSize(32, 32)
-        row.addWidget(self._target_icon)
-        text = QVBoxLayout()
-        text.setSpacing(0)
-        self._target_name = QLabel(card)
-        self._target_name.setObjectName("targetName")
-        self._target_path = QLabel(card)
-        self._target_path.setObjectName("targetPath")
-        self._target_path.setTextInteractionFlags(
-            Qt.TextInteractionFlag.TextSelectableByMouse
-        )
-        text.addWidget(self._target_name)
-        text.addWidget(self._target_path)
-        row.addLayout(text, 1)
-        add_menu = QMenu(card)
-        add_menu.addAction("Add &files…", self._choose_files)
-        add_menu.addAction("Add f&older…", self._choose_folder)
-        self._add_button = SplitButton("Add files…", add_menu, card)
-        self._add_button.main.clicked.connect(self._choose_files)
-        row.addWidget(self._add_button)
-        self._remove_button = QPushButton("Clear", card)
-        self._remove_button.setObjectName("removeTargets")
-        self._remove_button.setToolTip("Stop checking these items")
-        self._remove_button.clicked.connect(self._clear_targets)
-        row.addWidget(self._remove_button)
-        return card
 
     def _build_toolbar(self) -> QWidget:
         """Filter and End process, shown with the results."""
@@ -271,13 +260,35 @@ class MainWindow(QMainWindow):
             QIcon(), QLineEdit.ActionPosition.LeadingPosition
         )
         row.addWidget(self._filter, 1)
+        self._expand_button = self._tool_button(
+            bar, "expandAll", "Expand all (Ctrl+Plus)", self._expand_all
+        )
+        self._collapse_button = self._tool_button(
+            bar, "collapseAll", "Collapse all (Ctrl+Minus)", self._collapse_all
+        )
+        row.addWidget(self._expand_button)
+        row.addWidget(self._collapse_button)
         self._end_button = QPushButton("&End process", bar)
         self._end_button.setObjectName("danger")
-        self._end_button.setToolTip("End the selected process (Delete)")
+        self._end_button.setToolTip(
+            "End the process that holds each selected item (Delete)"
+        )
         self._end_button.setEnabled(False)
         self._end_button.clicked.connect(self._end_selected)
         row.addWidget(self._end_button)
         return bar
+
+    @staticmethod
+    def _tool_button(
+        parent: QWidget, name: str, tip: str, slot: Callable[[], None]
+    ) -> QToolButton:
+        """An icon-only button with a tooltip and an accessible name."""
+        button = QToolButton(parent)
+        button.setObjectName(name)
+        button.setToolTip(tip)
+        button.setAccessibleName(tip.split(" (", maxsplit=1)[0])
+        button.clicked.connect(slot)
+        return button
 
     def _build_empty_page(self) -> StatePage:
         """The first thing a user sees with nothing to check."""
@@ -286,11 +297,11 @@ class MainWindow(QMainWindow):
             "Drop files or folders here",
             "Unlatch shows which processes hold them and lets you free them.",
         )
-        files = QPushButton("Add files…", page)
+        files = QPushButton("Add files or a folder…", page)
         files.setObjectName("primary")
-        files.clicked.connect(self._choose_files)
+        files.clicked.connect(lambda: self._add(PickMode.ANY))
         folder = QPushButton("Add folder…", page)
-        folder.clicked.connect(self._choose_folder)
+        folder.clicked.connect(lambda: self._add(PickMode.FOLDER))
         page.add_button(files)
         page.add_button(folder)
         self._empty_page = page
@@ -322,7 +333,8 @@ class MainWindow(QMainWindow):
         tree.setUniformRowHeights(True)
         tree.setIndentation(18)
         tree.setIconSize(QSize(20, 20))
-        tree.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        tree.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         tree.customContextMenuRequested.connect(self._show_context_menu)
         tree.itemSelectionChanged.connect(self._update_buttons)
@@ -344,7 +356,10 @@ class MainWindow(QMainWindow):
             (QKeySequence(Qt.Key.Key_F5), self.refresh),
             (QKeySequence.StandardKey.Find, self._focus_filter),
             (QKeySequence(Qt.Key.Key_Delete), self._end_selected),
-            (QKeySequence.StandardKey.Open, self._choose_files),
+            (QKeySequence.StandardKey.Open, lambda: self._add(PickMode.ANY)),
+            (QKeySequence("Ctrl++"), self._expand_all),
+            (QKeySequence("Ctrl+="), self._expand_all),
+            (QKeySequence("Ctrl+-"), self._collapse_all),
             (QKeySequence.StandardKey.Copy, self._copy_selection),
             (QKeySequence(Qt.Key.Key_Escape), self._clear_filter_or_close),
         ]
@@ -367,7 +382,10 @@ class MainWindow(QMainWindow):
         self._error_page.retint(palette.danger)
         self._filter_icon.setIcon(Icons.icon(Glyph.SEARCH, palette.muted))
         self._summary.refresh_button.setIcon(Icons.icon(Glyph.REFRESH, palette.text))
-        self._add_button.retint(palette.text)
+        self._target_card.add_button.retint(palette.text)
+        self._target_card.set_targets(self._specs, palette)
+        self._expand_button.setIcon(Icons.icon(Glyph.EXPAND, palette.text))
+        self._collapse_button.setIcon(Icons.icon(Glyph.COLLAPSE, palette.text))
         self._end_button.setIcon(QIcon())
         for page in self.findChildren(GlyphLabel):
             page.update()
@@ -424,6 +442,7 @@ class MainWindow(QMainWindow):
             self._palette,
         )
         self._summary.banner.setVisible(not report.elevated)
+        self._summary.set_hidden(report.inaccessible)
         hidden = ReportFormatter.visibility_note(report) is not None
         self._free_page.detail.setText(
             "No process this window can see has it open. Hidden processes "
@@ -491,7 +510,7 @@ class MainWindow(QMainWindow):
 
     @staticmethod
     def _detail_text(report: ScanReport) -> str:
-        """Counts and timing, then what could not be checked."""
+        """Counts and timing, then any handles that could not be checked."""
         processes = len(report.processes)
         parts = []
         if processes:
@@ -500,27 +519,38 @@ class MainWindow(QMainWindow):
                 f"{report.hold_count} hold{'s' if report.hold_count != 1 else ''}"
             )
         parts.append(f"checked in {report.duration:.2f} s")
-        if ReportFormatter.visibility_note(report) is not None:
-            parts.append(f"{report.inaccessible} hidden")
         parts.extend(report.warnings)
         return " · ".join(parts)
 
     # Selection and filtering
 
+    def selected_processes(self) -> list[HoldingProcess]:
+        """Each distinct process with a selected row, in list order."""
+        found: dict[int, HoldingProcess] = {}
+        for item in self._tree.selectedItems():
+            process = item.data(0, PROCESS_ROLE)
+            if isinstance(process, HoldingProcess):
+                found.setdefault(process.pid, process)
+        return list(found.values())
+
     def selected_process(self) -> HoldingProcess | None:
-        """The process for the selected row, if any."""
-        items = self._tree.selectedItems()
-        if not items:
-            return None
-        process = items[0].data(0, PROCESS_ROLE)
+        """The process for the current row, if any."""
+        item = self._current_item()
+        process = item.data(0, PROCESS_ROLE) if item is not None else None
         return process if isinstance(process, HoldingProcess) else None
 
-    def _selected_hold(self) -> Hold | None:
-        """The hold for the selected child row, if any."""
+    def _current_item(self) -> QTreeWidgetItem | None:
+        """The focused row if it is selected, else the first selected row."""
+        current = self._tree.currentItem()
+        if current is not None and current.isSelected():
+            return current
         items = self._tree.selectedItems()
-        if not items:
-            return None
-        hold = items[0].data(0, HOLD_ROLE)
+        return items[0] if items else None
+
+    def _selected_hold(self) -> Hold | None:
+        """The hold for the current child row, if any."""
+        item = self._current_item()
+        hold = item.data(0, HOLD_ROLE) if item is not None else None
         return hold if isinstance(hold, Hold) else None
 
     def _selected_pid(self) -> int | None:
@@ -554,67 +584,52 @@ class MainWindow(QMainWindow):
             item.setHidden(bool(needle) and needle not in haystack)
 
     def _update_buttons(self) -> None:
-        """Enable End process only when a process is selected."""
-        self._end_button.setEnabled(self.selected_process() is not None)
+        """Name what End process will end: the processes behind the selection."""
+        processes = self.selected_processes()
+        self._end_button.setEnabled(bool(processes))
+        if len(processes) == 1:
+            self._end_button.setText(f"&End {processes[0].name}")
+        elif processes:
+            self._end_button.setText(f"&End {len(processes)} processes")
+        else:
+            self._end_button.setText("&End process")
+
+    def _expand_all(self) -> None:
+        """Show every hold."""
+        self._tree.expandAll()
+
+    def _collapse_all(self) -> None:
+        """Show only the processes."""
+        self._tree.collapseAll()
 
     # Targets
 
     def _refresh_targets(self) -> None:
         """Show the targets in the target card and the title."""
         self._update_title()
-        if not self._specs:
-            return
-        self._target_card.setVisible(True)
-        first = self._specs[0].target
-        ratio = self.devicePixelRatioF() or 1.0
-        if len(self._specs) > 1:
-            pixmap = Icons.pixmap(Glyph.FILES, self._palette.muted, 32, ratio)
-        else:
-            icon = (
-                self._icons.icon(QFileIconProvider.IconType.Folder)
-                if first.is_dir
-                else self._icons.icon(QFileInfo(first.path))
-            )
-            pixmap = icon.pixmap(QSize(32, 32), ratio)
-        self._target_icon.setPixmap(pixmap)
-        names = [self._leaf(spec.target.path) for spec in self._specs]
-        if len(self._specs) == 1:
-            self._target_name.setText(names[0])
-            parent = first.path[: len(first.path) - len(names[0])].rstrip("\\")
-            self._target_path.setText(parent if names[0] != first.path else "Drive")
-        else:
-            self._target_name.setText(f"{len(self._specs)} items")
-            shown = ", ".join(names[:NAMES_SHOWN])
-            hidden = len(names) - NAMES_SHOWN
-            more = f", and {hidden} more" if hidden > 0 else ""
-            self._target_path.setText(shown + more)
-        self._target_path.setToolTip("\n".join(self.targets))
-
-    @staticmethod
-    def _leaf(path: str) -> str:
-        """The last component of a path (the whole path for a drive root)."""
-        return ReportFormatter.leaf_name(path)
+        self._target_card.set_targets(self._specs, self._palette)
 
     def _update_title(self) -> None:
         """Window title names the target."""
         if not self._specs:
             self.setWindowTitle(APP_NAME)
             return
-        name = self._leaf(self._specs[0].target.path)
+        name = ReportFormatter.leaf_name(self._specs[0].target.path)
         more = f" and {len(self._specs) - 1} more" if len(self._specs) > 1 else ""
         self.setWindowTitle(f"{name}{more} - {APP_NAME}")
 
-    def _choose_files(self) -> None:
-        """Pick files to add."""
-        paths, _ = QFileDialog.getOpenFileNames(self, "Add files")
+    def _add(self, mode: PickMode) -> None:
+        """Pick items and add them."""
+        paths = self._services.pick(mode, self)
         if paths:
             self.add_paths(paths)
 
-    def _choose_folder(self) -> None:
-        """Pick a folder to add."""
-        path = QFileDialog.getExistingDirectory(self, "Add folder")
-        if path:
-            self.add_paths([path])
+    def _remove_target(self, index: int) -> None:
+        """Stop checking one target."""
+        if 0 <= index < len(self._specs):
+            del self._specs[index]
+        self._refresh_targets()
+        self.refresh()
 
     def _clear_targets(self) -> None:
         """Stop checking every target."""
@@ -625,19 +640,46 @@ class MainWindow(QMainWindow):
     # Actions
 
     def _end_selected(self) -> None:
-        """Confirm, then end the selected process."""
-        process = self.selected_process()
-        if process is None:
+        """Confirm, then end every process behind the selection."""
+        processes = self.selected_processes()
+        if not processes:
             return
+        if len(processes) == 1:
+            title = "End process"
+            question = f"End {ReportFormatter.process_title(processes[0])}?"
+            action = "End process"
+        else:
+            title = "End processes"
+            names = [ReportFormatter.process_title(p) for p in processes]
+            listed = names[:NAMES_IN_PROMPT]
+            if len(names) > NAMES_IN_PROMPT:
+                listed.append(f"and {len(names) - NAMES_IN_PROMPT} more")
+            question = f"End {len(processes)} processes?\n\n" + "\n".join(listed)
+            action = f"End {len(processes)} processes"
         confirmed = self._services.prompts.confirm(
             self,
-            "End process",
-            f"End {ReportFormatter.process_title(process)}?\n\n"
-            "Any unsaved work in it will be lost.",
-            "End process",
+            title,
+            f"{question}\n\nAny unsaved work in "
+            f"{'it' if len(processes) == 1 else 'them'} will be lost.",
+            action,
         )
         if confirmed:
-            self._run_action(partial(self._services.actions.end_process, process))
+            self._run_action(partial(self._end_processes, processes))
+
+    def _end_processes(self, processes: Sequence[HoldingProcess]) -> None:
+        """End each process; report every failure together.
+
+        Raises:
+            AppError: One or more processes could not be ended.
+        """
+        failures = []
+        for process in processes:
+            try:
+                self._services.actions.end_process(process)
+            except AppError as err:
+                failures.append(str(err))
+        if failures:
+            raise AppError("\n".join(failures))
 
     def _release_selected(self) -> None:
         """Confirm, then close the selected handle (or all of the process's)."""
@@ -689,20 +731,23 @@ class MainWindow(QMainWindow):
     # Context menu and clipboard
 
     def _show_context_menu(self, position: QPoint) -> None:
-        """Offer the actions that fit the clicked row."""
+        """Offer the actions that fit the clicked row and cell."""
         item = self._tree.itemAt(position)
         if item is None:
             return
-        self._tree.setCurrentItem(item)
-        menu = self.context_menu()
+        if not item.isSelected():
+            self._tree.setCurrentItem(item)
+        menu = self.context_menu(self._tree.columnAt(position.x()))
         menu.exec(self._tree.viewport().mapToGlobal(position))
 
-    def context_menu(self) -> QMenu:
-        """Build the context menu for the current selection."""
+    def context_menu(self, column: int | None = None) -> QMenu:
+        """Build the context menu for the selection and the clicked column."""
         menu = QMenu(self)
         process = self.selected_process()
         hold = self._selected_hold()
-        menu.addAction("End process", self._end_selected)
+        count = len(self.selected_processes())
+        end_label = "End process" if count <= 1 else f"End {count} processes"
+        menu.addAction(end_label, self._end_selected)
         release = menu.addAction(
             "Release this handle" if hold else "Release its handles",
             self._release_selected,
@@ -713,8 +758,31 @@ class MainWindow(QMainWindow):
         target = hold.path if hold else (process.identity.exe if process else None)
         location = menu.addAction("Open file location", self._open_location)
         location.setEnabled(bool(target))
-        menu.addAction("Copy details", self._copy_selection)
+        menu.addSeparator()
+        self._add_copy_actions(menu, column)
+        menu.addSeparator()
+        menu.addAction("Expand all", self._expand_all)
+        menu.addAction("Collapse all", self._collapse_all)
         return menu
+
+    def _add_copy_actions(self, menu: QMenu, column: int | None) -> None:
+        """Copy one value, the selected rows, or a process with all its holds."""
+        item = self._current_item()
+        if item is not None and column is not None and 0 <= column < len(COLUMNS):
+            names = HOLD_CELLS if item.data(0, HOLD_ROLE) is not None else PROCESS_CELLS
+            value = item.text(column)
+            if value and names[column]:
+                menu.addAction(f"Copy {names[column]}", partial(self._copy_text, value))
+        rows = len(self._tree.selectedItems())
+        menu.addAction(
+            "Copy row" if rows <= 1 else f"Copy {rows} rows", self._copy_selection
+        )
+        process = self.selected_process()
+        if process is not None:
+            menu.addAction(
+                f"Copy {process.name} with all {len(process.holds)} holds",
+                partial(self._copy_process, process),
+            )
 
     def _open_location(self) -> None:
         """Open the folder that contains the selected path."""
@@ -727,16 +795,27 @@ class MainWindow(QMainWindow):
         self._services.open_url(QUrl.fromLocalFile(folder))
 
     def _copy_selection(self) -> None:
-        """Copy the selected process, or the whole report, as text."""
+        """Copy the selected rows as tab-separated text, or the whole report."""
         if self._report is None:
             return
-        process = self.selected_process()
-        if process is None:
-            text = ReportFormatter.text(self._report)
-        else:
-            lines = [ReportFormatter.process_title(process)]
-            lines += [f"  {h.kind.label}  {h.path}" for h in process.holds]
-            text = "\n".join(lines) + "\n"
+        items = [item for item in self._tree.selectedItems() if not item.isHidden()]
+        if not items:
+            self._copy_text(ReportFormatter.text(self._report))
+            return
+        lines = [
+            "\t".join(text for c in range(len(COLUMNS)) if (text := item.text(c)))
+            for item in items
+        ]
+        self._copy_text("\n".join(lines) + "\n")
+
+    def _copy_process(self, process: HoldingProcess) -> None:
+        """Copy a process and every one of its holds."""
+        lines = [ReportFormatter.process_title(process)]
+        lines += [f"  {h.kind.label}  {h.path}" for h in process.holds]
+        self._copy_text("\n".join(lines) + "\n")
+
+    def _copy_text(self, text: str) -> None:
+        """Put ``text`` on the clipboard and confirm it."""
         QGuiApplication.clipboard().setText(text)
         self.statusBar().showMessage("Copied to the clipboard", 3_000)
 
@@ -754,18 +833,32 @@ class MainWindow(QMainWindow):
 
     # Drag and drop
 
+    @staticmethod
+    def _dropped_paths(event: QDragEnterEvent | QDropEvent) -> list[str]:
+        """Local paths carried by a drag."""
+        return [
+            url.toLocalFile() for url in event.mimeData().urls() if url.isLocalFile()
+        ]
+
     @override
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
-        """Accept dragged files and folders."""
-        if event.mimeData().hasUrls():
+        """Accept dragged files and folders, and show what a drop will add."""
+        paths = self._dropped_paths(event)
+        if paths:
             event.acceptProposedAction()
+            self._overlay.show_for(paths, self._palette)
+
+    @override
+    def dragLeaveEvent(self, event: QDragLeaveEvent) -> None:
+        """Hide the drop overlay when the drag leaves."""
+        self._overlay.hide()
+        super().dragLeaveEvent(event)
 
     @override
     def dropEvent(self, event: QDropEvent) -> None:
         """Add dropped files and folders."""
-        paths = [
-            url.toLocalFile() for url in event.mimeData().urls() if url.isLocalFile()
-        ]
+        self._overlay.hide()
+        paths = self._dropped_paths(event)
         if paths:
             event.acceptProposedAction()
             self.add_paths(paths)

@@ -2,14 +2,27 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from hypothesis import HealthCheck, settings
 from PySide6.QtWidgets import QWidget
 
 NATIVE_DIRS = ("integration", "e2e", "perf")
+
+# mutmut runs the suite several times in one process, so the same test method
+# is called from different instances; derandomize so every run sees the same
+# examples and a mutant's verdict does not depend on luck.
+settings.register_profile(
+    "mutation",
+    derandomize=True,
+    database=None,
+    suppress_health_check=[HealthCheck.differing_executors],
+)
+settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "default"))
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:

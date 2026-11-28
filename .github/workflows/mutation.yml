@@ -22,6 +22,7 @@ env:
   PYTHONUTF8: "1"
   QT_QPA_PLATFORM: offscreen
   MUTATION_FLOOR: "80"
+  HYPOTHESIS_PROFILE: mutation
 
 jobs:
   mutate:

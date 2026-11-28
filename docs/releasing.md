@@ -19,8 +19,8 @@ computed from [Conventional Commits](https://www.conventionalcommits.org/) on
    checks that the version matches, installs the wheel and verifies it detects
    a held file, attests build provenance, and attaches the files to the
    release.
-4. When the repository variable `PYPI_PUBLISH` is `true`, the same files are
-   published to PyPI through trusted publishing (no API tokens).
+4. The same files are published to PyPI through trusted publishing (no API
+   tokens).
 
 | Commit | Example | Next version from 0.4.2 |
 | --- | --- | --- |
@@ -31,18 +31,12 @@ computed from [Conventional Commits](https://www.conventionalcommits.org/) on
 
 To force a version, add a commit with a `Release-As: 1.0.0` footer.
 
-## One-Time Setup for PyPI
+## PyPI
 
-These steps need the PyPI account owner; the workflows cannot do them.
-
-1. On [pypi.org](https://pypi.org/manage/account/publishing/), add a pending
-   trusted publisher: project `unlatch`, owner `mikejhill`, repository
-   `unlatch`, workflow `release.yml`, environment `pypi`.
-2. Set the repository variable: `gh variable set PYPI_PUBLISH --body true`.
-3. Re-run the **Publish to PyPI** job of the latest release, or wait for the
-   next release.
-
-Until then, releases are published on GitHub only.
+PyPI publishing uses a trusted publisher (project `unlatch`, workflow
+`release.yml`, environment `pypi`, which only `main` and `v*` tags may use).
+The repository variable `PYPI_PUBLISH=true` turns the publish job on; set it to
+anything else to pause publishing without changing the workflow.
 
 ## Recovering a Release
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/mikejhill/unlatch/compare/v0.4.0...v0.5.0) (2026-11-28)
+
+
+### Features
+
+* refine selection, ending, copying, and adding items ([#20](https://github.com/mikejhill/unlatch/issues/20)) ([682b2c3](https://github.com/mikejhill/unlatch/commit/682b2c3a9e2250f6790996dceba6f5ccb1b077da))
+
 ## [0.4.0](https://github.com/mikejhill/unlatch/compare/v0.3.1...v0.4.0) (2026-11-28)
 
 

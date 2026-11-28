@@ -46,6 +46,7 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "hypothesis>=6.170.23",
+    "import-linter>=2.17",
     "poethepoet>=0.49.0",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
@@ -151,9 +152,40 @@ ux-snapshots = { cmd = "pytest tests/ux --ux-snapshots=docs/ux/snapshots", help 
 ux-gallery = { cmd = "python scripts/ux_gallery.py", help = "Render key screens in light and dark into docs/ux/gallery for design review" }
 brand = { cmd = "python scripts/render_brand.py", help = "Regenerate brand PNG and ICO exports from docs/brand/icon.svg" }
 mutate = { env = { HYPOTHESIS_PROFILE = "mutation" }, shell = "mutmut run; mutmut results --all true > mutants/results.txt; python scripts/mutation_report.py mutants/results.txt", help = "Mutation testing (Linux or WSL; uv run --group mutation poe mutate)" }
+boundaries = { cmd = "lint-imports", help = "Check the layer import contracts (import-linter)" }
 lint-workflows = { shell = "uvx --from actionlint-py actionlint && uvx zizmor --offline .github/workflows", help = "Lint GitHub Actions workflows (actionlint + zizmor)" }
 fix = { sequence = ["format", "lint-fix"], help = "Auto-fix formatting and lint" }
-check = { sequence = ["format-check", "lint", "typecheck", "test", "perf"], help = "Run every quality gate" }
+check = { sequence = ["format-check", "lint", "boundaries", "typecheck", "test", "perf"], help = "Run every quality gate" }
+
+[tool.importlinter]
+# Dependencies point inward (docs/decisions/0001-pure-python-core.md)
+root_package = "unlatch"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "The core and models stay pure Python"
+type = "forbidden"
+source_modules = ["unlatch.core", "unlatch.models", "unlatch.exceptions"]
+forbidden_modules = [
+    "unlatch.native", "unlatch.gui", "unlatch.cli", "unlatch.commands",
+    "unlatch.engine", "unlatch.output", "unlatch.__main__",
+    "PySide6", "psutil",
+]
+
+[[tool.importlinter.contracts]]
+name = "Windows adapters never import a delivery interface"
+type = "forbidden"
+source_modules = ["unlatch.native"]
+forbidden_modules = [
+    "unlatch.gui", "unlatch.cli", "unlatch.commands", "unlatch.output",
+    "unlatch.engine", "unlatch.__main__", "PySide6",
+]
+
+[[tool.importlinter.contracts]]
+name = "The command line works without Qt"
+type = "forbidden"
+source_modules = ["unlatch.cli", "unlatch.commands", "unlatch.output", "unlatch.engine"]
+forbidden_modules = ["unlatch.gui", "PySide6"]
 
 [tool.mutmut]
 # Mutation testing changes the code in small ways and checks a test fails.

@@ -8,12 +8,12 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol, TextIO
 
-from unlatch.cli import MENU_LABEL, Command, Settings, ShellAction
+from unlatch.cli import Command, Settings, ShellAction
 from unlatch.core.actions import ActionSummary
 from unlatch.core.matching import TargetSpec
 from unlatch.engine import Engine
 from unlatch.exceptions import AppError
-from unlatch.models import ScanReport
+from unlatch.models import MENU_LABEL, ScanReport, ShellStatus
 from unlatch.output import ReportFormatter
 
 logger = logging.getLogger(__name__)
@@ -21,15 +21,6 @@ logger = logging.getLogger(__name__)
 EXIT_OK = 0
 EXIT_ERROR = 1
 EXIT_HELD = 3
-
-
-@dataclass(frozen=True, slots=True)
-class ShellStatus:
-    """The state of the Explorer menu entry."""
-
-    installed: bool
-    current: bool
-    stale: tuple[str, ...] = ()
 
 
 class Shell(Protocol):

@@ -8,9 +8,9 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from unlatch import APP_NAME, VERSION
+from unlatch.models import MENU_LABEL
 
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
-MENU_LABEL = "Check locks with Unlatch"
 EXPLORER_HELP = (
     f"Explorer menu: Unlatch never changes the File Explorer menu on its own. "
     f"Run 'unlatch shell install' once to add '{MENU_LABEL}' for your account "

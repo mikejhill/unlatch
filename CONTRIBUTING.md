@@ -14,7 +14,8 @@ uv run poe check   # Must pass before you open a pull request
 
 1. **Keep Windows calls behind `unlatch.native`.** Logic that can be pure goes
    in `unlatch.core`, where unit, property, and mutation tests can reach it on
-   any OS.
+   any OS. `uv run poe boundaries` (part of `poe check`) fails if the core
+   imports an adapter or an adapter imports the CLI or GUI.
 2. **Verify before acting.** Anything that ends a process or closes a handle
    goes through `LockActions`, which re-checks the target first.
 3. **UX first.** If the change is visible, add or update the row in

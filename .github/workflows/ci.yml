@@ -38,6 +38,8 @@ jobs:
         run: uv run ruff format --check --diff .
       - name: Lint
         run: uv run ruff check --output-format=github .
+      - name: Import boundaries
+        run: uv run lint-imports
 
   markdown:
     name: Markdown lint

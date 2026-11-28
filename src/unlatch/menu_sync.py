@@ -36,11 +36,9 @@ class SyncedShell(Protocol):
 
     def is_current(self) -> bool:
         """True when the registered entry matches this version."""
-        ...
 
     def install(self) -> None:
         """Register or refresh the entry."""
-        ...
 
 
 class PreferenceStore:

@@ -59,6 +59,23 @@ jobs:
             gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$number/update-branch" --silent
             sleep 10
           fi
+          # GitHub holds pull_request runs on bot-authored commits for approval.
+          # Those runs are what code scanning merge protection evaluates, so
+          # approve them; dispatch CI and CodeQL on the branch if none appear.
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq '.head.sha')
+          for attempt in $(seq 1 18); do
+            ids=$(gh run list --repo "$GITHUB_REPOSITORY" --commit "$sha" --event pull_request \
+              --status action_required --json databaseId --jq '.[].databaseId')
+            if [ -n "$ids" ]; then
+              for id in $ids; do
+                gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/approve" --silent
+                echo "Approved run $id"
+              done
+              exit 0
+            fi
+            echo "Waiting for pull request runs (attempt $attempt)"
+            sleep 10
+          done
           gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
           gh workflow run codeql.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
 

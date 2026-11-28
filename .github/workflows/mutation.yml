@@ -1,0 +1,129 @@
+name: Mutation testing
+
+# An asynchronous signal on the default branch, never a pull request gate.
+# A complete run below the floor opens (or updates) one score issue; a run
+# that crashes or finishes incomplete opens a separate execution issue and is
+# never scored.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-default-branch
+  cancel-in-progress: false
+
+env:
+  FORCE_COLOR: "1"
+  UV_LOCKED: "1"
+  PYTHONUTF8: "1"
+  QT_QPA_PLATFORM: offscreen
+  MUTATION_FLOOR: "80"
+
+jobs:
+  mutate:
+    name: Mutation score
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    outputs:
+      verdict: ${{ steps.report.outputs.verdict }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          python-version: "3.13"
+      - name: Install Qt's system libraries
+        run: >-
+          sudo apt-get update -qq &&
+          sudo apt-get install -y -qq --no-install-recommends
+          libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3 libglib2.0-0
+      - run: uv sync --group mutation
+      - name: Verify the baseline the mutants are measured against
+        run: uv run pytest tests/unit -p no:randomly -q
+      - name: Run mutmut
+        id: run
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          uv run --group mutation mutmut run --max-children "$(nproc)" 2>&1 | tail -n 50
+      - name: Score
+        id: report
+        if: always()
+        run: |
+          mkdir -p mutants
+          uv run --group mutation mutmut results --all true > mutants/results.txt || true
+          set +e
+          uv run python scripts/mutation_report.py mutants/results.txt \
+            --summary mutation-summary.md --json mutation-score.json
+          code=$?
+          set -e
+          cat mutation-summary.md >> "$GITHUB_STEP_SUMMARY"
+          if [ "$RUN_OUTCOME" != "success" ]; then code=2; fi
+          case $code in
+            0) echo "verdict=pass" >> "$GITHUB_OUTPUT" ;;
+            1) echo "verdict=below-floor" >> "$GITHUB_OUTPUT" ;;
+            *) echo "verdict=execution-failure" >> "$GITHUB_OUTPUT" ;;
+          esac
+        env:
+          RUN_OUTCOME: ${{ steps.run.outcome }}
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-results
+          path: |
+            mutants/results.txt
+            mutation-summary.md
+            mutation-score.json
+          if-no-files-found: warn
+
+  alert:
+    name: Raise or clear mutation alerts
+    needs: mutate
+    if: always() && needs.mutate.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open, update, or close the alert issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERDICT: ${{ needs.mutate.outputs.verdict || 'execution-failure' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+        run: |
+          alert() {
+            label=$1 title=$2 body=$3
+            gh label create "$label" --repo "$GITHUB_REPOSITORY" --color B60205 2>/dev/null || true
+            number=$(gh issue list --repo "$GITHUB_REPOSITORY" --label "$label" --state open --json number --jq '.[0].number')
+            if [ -n "$number" ]; then
+              gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
+            else
+              gh issue create --repo "$GITHUB_REPOSITORY" --label "$label" --title "$title" --body "$body"
+            fi
+          }
+          clear() {
+            for number in $(gh issue list --repo "$GITHUB_REPOSITORY" --label "$1" --state open --json number --jq '.[].number'); do
+              gh issue close "$number" --repo "$GITHUB_REPOSITORY" --comment "Resolved by $RUN_URL ($SHA)."
+            done
+          }
+          case "$VERDICT" in
+            pass)
+              clear mutation-score
+              clear mutation-run-failure ;;
+            below-floor)
+              clear mutation-run-failure
+              alert mutation-score "Mutation score below the floor" \
+                "The mutation score on $SHA is below the floor. Results: $RUN_URL" ;;
+            *)
+              alert mutation-run-failure "Mutation testing did not complete" \
+                "Mutation testing on $SHA crashed or finished incomplete, so no score was recorded. Run: $RUN_URL" ;;
+          esac

@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+build/
+dist/
+wheels/
+*.egg-info/
+
+# Virtual environments
+.venv/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Testing
+.coverage
+coverage.xml
+junit*.xml
+htmlcov/
+.pytest_cache/
+.hypothesis/
+.ruff_cache/
+mutants/
+
+# Logs
+*.log
+
+# Environment
+.env
+
+# Local scratch and generated review images
+.tmp/
+docs/ux/snapshots/

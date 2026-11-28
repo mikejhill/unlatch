@@ -19,7 +19,7 @@ behavior.
 | UX-10 | Every main action has a key: F5 refresh, Delete end process, Ctrl+F filter, Ctrl+C copy, Escape clears the filter and then closes. | `test_keyboard_shortcuts` |
 | UX-11 | Typing in the filter hides programs whose name, PID, user, and paths do not contain the text. | `test_filter_hides_non_matching` |
 | UX-12 | Files and folders can be added by dropping them or with Add. Duplicates are ignored. A path that does not exist is reported in the status bar without a dialog. | `test_drop_adds_targets_and_reports_bad_paths` |
-| UX-13 | Releasing a handle is an advanced action: it lives in the context menu, warns that the program may crash, and is unavailable for loaded modules. | `test_release_is_advanced_and_warns` |
+| UX-13 | Closing a handle is an advanced action: it lives in the context menu as "Close this handle (advanced)", warns that the program may crash, and is unavailable for loaded modules. | `test_release_is_advanced_and_warns` |
 | UX-14 | The selected program stays selected across a refresh. | `test_selection_survives_refresh` |
 | UX-15 | Ctrl+C copies the selected rows as text (or the whole report when nothing is selected). | `test_copy_details` |
 | UX-16 | The title names the first target and how many more there are. | `test_title_names_targets` |
@@ -40,6 +40,10 @@ behavior.
 | UX-31 | Left moves from a hold to its process in one press from any column (and collapses an open process); Right expands a process, then moves to its first hold. | `test_left_arrow_goes_to_the_process_in_one_press` |
 | UX-32 | Checked items fit on one line; the rest collapse into a "+N more" chip at the end of that line, whose menu removes any of them. | `test_overflow_chip_ends_the_first_line` |
 | UX-33 | The process list gets most of the window: the item and summary cards take one line each, rows are compact, and the status bar appears only while it has a message. A 920 x 600 window shows at least 14 rows. | `test_list_gets_most_of_the_window` |
+| UX-34 | When processes are hidden, "Restart as administrator" is an outlined button with the Windows shield, not link text. | `test_restart_as_administrator_is_a_button` |
+| UX-35 | Each handle row shows its handle value and what it may do ("Read, write"), so handles on the same path are told apart; hovering a hold or Copy details gives the full access mask, every right, and what Windows does not reveal. | `test_hold_rows_show_handle_value_and_access`, `test_copy_details_copies_everything_known` |
+| UX-36 | Close handle says what it does and what it risks, in the menu tooltip and in the confirmation, which names the handle, path, and process. | `test_close_handle_explains_what_happens` |
+| UX-37 | At the minimum window width, the headline, counts, and hidden-process note stay on one line each and end in an ellipsis when cut, with the full text in the tooltip; nothing is clipped. | `test_narrow_window_cuts_text_cleanly` |
 
 ## Visual Design
 

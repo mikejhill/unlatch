@@ -110,12 +110,21 @@ folder** for the folder you are in), or drop files and folders onto the window.
 Select one or more rows (Ctrl or Shift) and press **Delete** to end the
 processes that hold them. **F5** checks again, **Ctrl+F** filters, **Ctrl+C**
 copies the selected rows, and **Ctrl+Plus** or **Ctrl+Minus** expands or
-collapses every process. Right-click a row to copy a cell, open the file
-location, or release a handle.
+collapses every process. Right-click a row to copy a cell or its details, open
+the file location, or close a handle.
 
-Closing a handle without ending its program is the advanced option: the
-program is not told, so it may lose data or crash. Ending the process is the
-safer choice.
+Each handle row shows its handle value (as in Process Explorer, so two handles
+on the same file are told apart) and what it may do with the item, such as
+**Read, write**. Hover a row, or use **Copy details**, for the full access mask
+and every right in it. Windows does not reveal the sharing mode a program chose,
+which is what decides whether a handle blocks a rename or delete.
+
+**Close this handle (advanced)** closes the handle inside the program, as if the
+program had closed it, without telling the program. The item is then free
+unless something else holds it, but the program still thinks it is open: its
+next use of the handle fails, or reaches a different file if Windows reuses the
+number, so it may lose unsaved work, damage the file, or crash. Ending the
+process is the safer choice.
 
 ## Limits
 

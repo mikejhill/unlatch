@@ -41,6 +41,7 @@ from PySide6.QtWidgets import (
 )
 
 from unlatch import APP_NAME
+from unlatch.core.access import FileAccess
 from unlatch.core.matching import TargetSpec, WindowsPath
 from unlatch.exceptions import AppError
 from unlatch.gui.icons import Glyph, Icons
@@ -60,10 +61,20 @@ logger = logging.getLogger(__name__)
 
 PROCESS_ROLE = Qt.ItemDataRole.UserRole
 HOLD_ROLE = Qt.ItemDataRole.UserRole + 1
-COLUMNS = ("Process", "PID", "User", "Holds")
+COLUMNS = ("Process", "PID", "User", "Access", "Holds")
+ACCESS_COLUMN = 3
+PATH_COLUMN = 4
 NAMES_IN_PROMPT = 5  # processes named in the End process prompt
-PROCESS_CELLS = ("process name", "PID", "user", "hold count")
-HOLD_CELLS = ("hold type", "", "", "path")
+PROCESS_CELLS = ("process name", "PID", "user", "", "hold count")
+HOLD_CELLS = ("handle", "", "", "access", "path")
+CLOSE_HANDLE_HELP = (
+    "Closes the handle inside the program, as if the program had closed "
+    "it, without telling the program. The item is then free unless "
+    "something else holds it. The program still thinks the item is open: "
+    "its next use of the handle fails, or reaches a different file if "
+    "Windows reuses the number, so it may lose unsaved work, damage the "
+    "file, or crash. Ending the process is the safer choice."
+)
 
 
 class Actions(Protocol):
@@ -485,7 +496,7 @@ class MainWindow(QMainWindow):
         count = len(process.holds)
         summary = f"{count} hold{'s' if count != 1 else ''}"
         item = QTreeWidgetItem(
-            [identity.name, str(identity.pid), identity.user or "", summary]
+            [identity.name, str(identity.pid), identity.user or "", "", summary]
         )
         item.setData(0, PROCESS_ROLE, process)
         font = QFont(item.font(0))
@@ -494,11 +505,20 @@ class MainWindow(QMainWindow):
         item.setIcon(0, self._process_icon(identity.exe))
         item.setToolTip(0, identity.exe or identity.name)
         for hold in process.holds:
-            child = QTreeWidgetItem([hold.kind.label, "", "", hold.path])
+            label = (
+                f"Handle {hold.handle_text}"
+                if hold.kind is HoldKind.HANDLE and hold.handle is not None
+                else hold.kind.label
+            )
+            access = FileAccess.summary(hold.access)
+            child = QTreeWidgetItem([label, "", "", access, hold.path])
             child.setData(0, PROCESS_ROLE, process)
             child.setData(0, HOLD_ROLE, hold)
             child.setForeground(0, self._muted_brush())
-            child.setToolTip(3, hold.path)
+            child.setForeground(ACCESS_COLUMN, self._muted_brush())
+            details = ReportFormatter.hold_details(process, hold)
+            for column in range(len(COLUMNS)):
+                child.setToolTip(column, details)
             item.addChild(child)
         return item
 
@@ -577,6 +597,7 @@ class MainWindow(QMainWindow):
 
     def _apply_filter(self, text: str) -> None:
         """Hide processes whose name, PID, user, and holds all miss ``text``."""
+        columns = range(len(COLUMNS))
         needle = text.strip().casefold()
         for index in range(self._tree.topLevelItemCount()):
             item = self._tree.topLevelItem(index)
@@ -584,8 +605,13 @@ class MainWindow(QMainWindow):
                 continue
             children = (item.child(row) for row in range(item.childCount()))
             haystack = " ".join(
-                [item.text(column) for column in range(len(COLUMNS))]
-                + [child.text(3) for child in children if child is not None]
+                [item.text(column) for column in columns]
+                + [
+                    child.text(column)
+                    for child in children
+                    if child is not None
+                    for column in columns
+                ]
             ).casefold()
             item.setHidden(bool(needle) and needle not in haystack)
 
@@ -694,14 +720,16 @@ class MainWindow(QMainWindow):
         holds = tuple(h for h in holds if h.kind is HoldKind.HANDLE)
         if not holds:
             return
-        noun = "this handle" if len(holds) == 1 else f"{len(holds)} handles"
+        if len(holds) == 1:
+            subject = f"handle {holds[0].handle_text} on {holds[0].path}"
+        else:
+            subject = f"{len(holds)} handles"
         confirmed = self._services.prompts.confirm(
             self,
-            "Release handle",
-            f"Close {noun} in {ReportFormatter.process_title(process)}?\n\n"
-            "The program is not told; it may lose data, misbehave, or crash. "
-            "Ending the process is safer.",
-            "Release",
+            "Close handle",
+            f"Close {subject} in {ReportFormatter.process_title(process)}?"
+            f"\n\n{CLOSE_HANDLE_HELP}",
+            "Close handle" if len(holds) == 1 else "Close handles",
         )
         if confirmed:
             self._run_action(partial(self._release_holds, process, holds))
@@ -746,15 +774,19 @@ class MainWindow(QMainWindow):
     def context_menu(self, column: int | None = None) -> QMenu:
         """Build the context menu for the selection and the clicked column."""
         menu = QMenu(self)
+        menu.setToolTipsVisible(True)
         process = self.selected_process()
         hold = self._selected_hold()
         count = len(self.selected_processes())
         end_label = "End process" if count <= 1 else f"End {count} processes"
         menu.addAction(end_label, self._end_selected)
         release = menu.addAction(
-            "Release this handle" if hold else "Release its handles",
+            "Close this handle (advanced)…"
+            if hold
+            else "Close its handles (advanced)…",
             self._release_selected,
         )
+        release.setToolTip(CLOSE_HANDLE_HELP)
         handles = (hold,) if hold else (process.handle_holds if process else ())
         release.setEnabled(any(h.kind is HoldKind.HANDLE for h in handles))
         menu.addSeparator()
@@ -776,11 +808,17 @@ class MainWindow(QMainWindow):
             value = item.text(column)
             if value and names[column]:
                 menu.addAction("Copy cell", partial(self._copy_text, value))
+        hold = self._selected_hold()
+        process = self.selected_process()
+        if hold is not None and process is not None:
+            menu.addAction(
+                "Copy details",
+                partial(self._copy_text, ReportFormatter.hold_details(process, hold)),
+            )
         rows = len(self._tree.selectedItems())
         menu.addAction(
             "Copy row" if rows <= 1 else f"Copy {rows} rows", self._copy_selection
         )
-        process = self.selected_process()
         if process is not None:
             menu.addAction(
                 f"Copy {process.name} with all {len(process.holds)} holds",
@@ -814,7 +852,11 @@ class MainWindow(QMainWindow):
     def _copy_process(self, process: HoldingProcess) -> None:
         """Copy a process and every one of its holds."""
         lines = [ReportFormatter.process_title(process)]
-        lines += [f"  {h.kind.label}  {h.path}" for h in process.holds]
+        lines += [
+            f"  {h.kind.label}  {h.path}"
+            + (f"  ({facts})" if (facts := ReportFormatter.hold_facts(h)) else "")
+            for h in process.holds
+        ]
         self._copy_text("\n".join(lines) + "\n")
 
     def _copy_text(self, text: str) -> None:

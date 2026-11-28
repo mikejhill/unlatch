@@ -60,7 +60,12 @@ class Gallery:
                 (4312, 0x8C4): FILE,
                 (5568, 0x2A0): FOLDER,
                 (5568, 0x2A4): FOLDER + r"\notes.txt",
-            }
+            },
+            access={
+                (4312, 0x8C4): 0x0012_019F,
+                (5568, 0x2A0): 0x0010_0001,
+                (5568, 0x2A4): 0x0012_0089,
+            },
         )
         machine = Machine(processes, handles, {9120: FILE})
         machine.hidden = {7, 8, 9}
@@ -97,6 +102,12 @@ class Gallery:
         self._settle(held)
         self._select_first_hold(held)
         save(held, "results")
+        narrow = self._window()
+        narrow.add_paths([FILE, FOLDER])
+        self._settle(narrow)
+        narrow.resize(narrow.minimumWidth(), 520)
+        self._app.processEvents()
+        save(narrow, "narrow")
         many = self._window()
         many.add_paths(
             [FILE, FOLDER] + [rf"C:\work\notes-{n:02}.txt" for n in range(1, 25)]

@@ -128,6 +128,7 @@ class FakeHandles:
 
     names: dict[tuple[int, int], str] = field(default_factory=dict)
     closed: list[tuple[int, int]] = field(default_factory=list)
+    access: dict[tuple[int, int], int] = field(default_factory=dict)
     refuse: bool = False
 
     def resolve(self, pid: int, handle: int) -> str | None:
@@ -157,7 +158,8 @@ class LiveSource:
         for (pid, handle), path in self.handles.names.items():
             alive = pid in self.processes.running and pid not in exclude
             if alive and matcher.match(path) is not None:
-                result.add(pid, Hold(path, HoldKind.HANDLE, handle))
+                granted = self.handles.access.get((pid, handle))
+                result.add(pid, Hold(path, HoldKind.HANDLE, handle, granted))
         for pid, path in self.modules.items():
             if pid in self.processes.running and matcher.match(path) is not None:
                 result.add(pid, Hold(path, HoldKind.MODULE))

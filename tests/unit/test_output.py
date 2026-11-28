@@ -89,7 +89,7 @@ class TestText:
             f"{FILE} is held by 1 process.\n"
             "\n"
             "app.exe (PID 100, PC\\me)\n"
-            f"  Open handle    {FILE}\n"
+            f"  Open handle    {FILE}  (handle 0x1)\n"
             "  Loaded module  C:\\x.dll\n"
             "\n"
             "2 processes could not be inspected without administrator rights. "
@@ -144,7 +144,9 @@ class TestColorText:
         lines = result.splitlines()
         assert lines[0] == f"\x1b[1m\x1b[33m{FILE} is held by 1 process.\x1b[0m\x1b[0m"
         assert lines[2] == "\x1b[1mapp.exe (PID 100, PC\\me)\x1b[0m"
-        assert lines[3] == f"  \x1b[2mOpen handle\x1b[0m  {FILE}"
+        assert lines[3] == (
+            f"  \x1b[2mOpen handle\x1b[0m  {FILE}  \x1b[2m(handle 0x40)\x1b[0m"
+        )
         assert lines[-1].startswith("\x1b[2m1 process could not")
 
     def test_free_headline_is_green(self) -> None:
@@ -174,3 +176,48 @@ class TestShortHeadline:
         )
 
         assert result == r"Nothing is holding C:\."
+
+
+class TestHoldDetails:
+    """Tests for the per-hold facts and details."""
+
+    def test_facts_name_handle_and_access(self) -> None:
+        """A handle hold shows its value and what it may do."""
+        hold = Hold(FILE, HoldKind.HANDLE, 0x8C4, 0x0012_019F)
+
+        assert ReportFormatter.hold_facts(hold) == "handle 0x8C4, read, write"
+
+    def test_facts_are_empty_for_modules(self) -> None:
+        """A module has no handle to show."""
+        assert ReportFormatter.hold_facts(Hold(FILE, HoldKind.MODULE)) == ""
+
+    def test_handle_details_list_mask_rights_and_sharing_caveat(self) -> None:
+        """Details give the owner, the mask, each right, and what is unknown."""
+        hold = Hold(FILE, HoldKind.HANDLE, 0x8C4, 0x0011_0081)
+
+        lines = ReportFormatter.hold_details(holding(), hold).splitlines()
+
+        assert lines[:7] == [
+            FILE,
+            r"Open handle 0x8C4 in app.exe (PID 100, PC\me)",
+            "Access: read, delete (mask 0x00110081)",
+            "  Read data or list folder",
+            "  Read attributes",
+            "  Delete",
+            "  Synchronize",
+        ]
+        assert "sharing mode" in lines[7]
+
+    def test_module_details_say_only_ending_frees_it(self) -> None:
+        """A module cannot be closed like a handle, and the details say so."""
+        details = ReportFormatter.hold_details(holding(), Hold(FILE, HoldKind.MODULE))
+
+        assert "Loaded module (DLL) in app.exe" in details
+        assert "only ending the process frees it" in details
+
+    def test_program_file_details_say_only_ending_frees_it(self) -> None:
+        """A running program's file is freed by ending it."""
+        details = ReportFormatter.hold_details(holding(), Hold(FILE, HoldKind.IMAGE))
+
+        assert "Program file of app.exe" in details
+        assert "only ending the process frees it" in details

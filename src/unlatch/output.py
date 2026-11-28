@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import json
 
+from unlatch.core.access import FileAccess
 from unlatch.core.actions import ActionSummary
-from unlatch.models import HoldingProcess, ScanReport
+from unlatch.models import Hold, HoldingProcess, HoldKind, ScanReport
 
 
 class TextStyle:
@@ -61,6 +62,46 @@ class ReportFormatter:
             details.append(process.identity.user)
         return f"{process.name} ({', '.join(details)})"
 
+    @staticmethod
+    def hold_facts(hold: Hold) -> str:
+        """Handle value and access in a few words, such as ``handle 0x8C4, read``."""
+        if hold.handle is None:
+            return ""
+        access = FileAccess.summary(hold.access)
+        return f"handle {hold.handle_text}" + (f", {access.lower()}" if access else "")
+
+    @classmethod
+    def hold_details(cls, process: HoldingProcess, hold: Hold) -> str:
+        """Everything Unlatch knows about one hold, for investigation."""
+        owner = cls.process_title(process)
+        lines = [hold.path]
+        if hold.kind is HoldKind.HANDLE:
+            lines.append(f"Open handle {hold.handle_text} in {owner}")
+            if hold.access is not None:
+                lines.append(
+                    f"Access: {FileAccess.summary(hold.access).lower()} "
+                    f"(mask 0x{hold.access:08X})"
+                )
+                lines.extend(f"  {name}" for name in FileAccess.rights(hold.access))
+            lines.append(
+                "Whether this handle blocks a rename, edit, or delete depends on "
+                "the sharing mode the program chose when it opened the item, "
+                "which Windows does not reveal to other programs."
+            )
+        elif hold.kind is HoldKind.MODULE:
+            lines.append(f"Loaded module (DLL) in {owner}")
+            lines.append(
+                "Windows keeps a loaded module locked until the program unloads "
+                "it or exits; only ending the process frees it."
+            )
+        else:
+            lines.append(f"Program file of {owner}")
+            lines.append(
+                "Windows keeps a running program's file locked; only ending the "
+                "process frees it."
+            )
+        return "\n".join(lines)
+
     @classmethod
     def headline(cls, report: ScanReport, *, short: bool = False) -> str:
         """Summarize the outcome in one sentence."""
@@ -95,6 +136,11 @@ class ReportFormatter:
             width = max(len(hold.kind.label) for hold in process.holds)
             lines.extend(
                 f"  {style.dim(f'{hold.kind.label:<{width}}')}  {hold.path}"
+                + (
+                    f"  {style.dim(f'({facts})')}"
+                    if (facts := cls.hold_facts(hold))
+                    else ""
+                )
                 for hold in process.holds
             )
         notes = [cls.visibility_note(report), *report.warnings]

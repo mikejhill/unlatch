@@ -141,6 +141,12 @@ class Theme:
             color: {p.muted};
             border-color: {p.border};
         }}
+        QPushButton#elevate {{
+            color: {p.accent};
+            border-color: {p.accent};
+            font-weight: 600;
+            padding: 3px 10px;
+        }}
         QPushButton#link {{
             border: none;
             background: transparent;

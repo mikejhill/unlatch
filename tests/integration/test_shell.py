@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from unlatch.exceptions import PlatformError
+from unlatch.menu_sync import DISABLE_ENV, MenuSync, PreferenceStore
 from unlatch.native.shell import LOCATIONS, MENU_TEXT, ShellIntegration
 
 TEST_ROOT = r"Software\UnlatchTests"
@@ -55,7 +56,7 @@ class TestShellIntegration:
         for location in LOCATIONS:
             command = shell.installed_command(location)
             assert command is not None, location
-            assert f'-m unlatch gui "{location.argument}"' in command, command
+            assert command.endswith(f'unlatch-gui.exe "{location.argument}"'), command
         with winreg.OpenKey(
             winreg.HKEY_CURRENT_USER, rf"{root}\*\shell\Unlatch"
         ) as key:
@@ -109,3 +110,79 @@ class TestShellIntegration:
 
         with pytest.raises(PlatformError, match="Could not write"):
             shell.install()
+
+
+class TestCurrentEntry:
+    """The entry is recognized as current only when it matches this version."""
+
+    def test_launcher_runs_without_a_console(self, root: str) -> None:
+        """The command starts unlatch-gui.exe from this environment."""
+        shell = ShellIntegration(root)
+
+        command = shell.command(LOCATIONS[0])
+
+        launcher = ShellIntegration.default_launcher()
+        assert launcher is not None, "the dev environment installs unlatch-gui.exe"
+        assert command == f'{launcher} "%1"'
+
+    def test_interpreter_fallback_without_launcher(self, root: str) -> None:
+        """Without a launcher, the windowed interpreter runs the module."""
+        shell = ShellIntegration(root, find_launcher=False)
+
+        command = shell.command(LOCATIONS[2])
+
+        assert command.endswith('-m unlatch gui "%V"'), command
+        assert "pythonw.exe" in command.casefold() or "python.exe" in command.casefold()
+
+    def test_is_current_after_install(self, root: str) -> None:
+        """A fresh install is current."""
+        shell = ShellIntegration(root)
+
+        before = shell.is_current()
+        shell.install()
+
+        assert before is False
+        assert shell.is_current() is True
+
+    def test_outdated_command_is_not_current(self, root: str) -> None:
+        """An entry left by another version or environment needs a refresh."""
+        old = ShellIntegration(root, launcher=Path(r"C:\old\unlatch-gui.exe"))
+        old.install()
+
+        assert ShellIntegration(root).is_current() is False
+
+    def test_outdated_label_is_not_current(self, root: str) -> None:
+        """An entry with the previous menu text needs a refresh."""
+        shell = ShellIntegration(root)
+        shell.install()
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            rf"{root}\Drive\shell\Unlatch",
+            0,
+            winreg.KEY_WRITE,
+        ) as key:
+            winreg.SetValueEx(key, "MUIVerb", 0, winreg.REG_SZ, "What's holding this?")
+
+        assert shell.is_current() is False
+
+    def test_label_follows_menu_conventions(self) -> None:
+        """The label is a short verb phrase with the app name, without punctuation."""
+        assert MENU_TEXT == "Check locks with Unlatch"
+        assert not MENU_TEXT.endswith(("?", ".", "…"))
+
+
+class TestMenuSyncNative:
+    """Start-up syncing against a disposable registry root."""
+
+    def test_sync_registers_then_leaves_current_entry(
+        self, root: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The first sync writes the entry; the next finds it current."""
+        monkeypatch.delenv(DISABLE_ENV, raising=False)
+        sync = MenuSync(ShellIntegration(root), PreferenceStore(tmp_path / "s.json"))
+
+        first = sync.sync()
+        second = sync.sync()
+
+        assert (first, second) == (True, False)
+        assert ShellIntegration(root).is_current() is True

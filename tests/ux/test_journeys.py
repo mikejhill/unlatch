@@ -14,7 +14,14 @@ from dataclasses import dataclass, field
 import pytest
 from PySide6.QtCore import QMimeData, QPoint, Qt, QUrl
 from PySide6.QtGui import QDropEvent, QGuiApplication
-from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QPushButton, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QFileDialog,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QWidget,
+)
 from pytestqt.qtbot import QtBot
 
 from tests.builders import FILE, FakeHandles, FakeProcesses, LiveSource, identity
@@ -24,6 +31,7 @@ from unlatch.core.matching import TargetMatcher, TargetSpec, WindowsPath
 from unlatch.exceptions import PlatformError, TargetError
 from unlatch.gui.icons import Glyph
 from unlatch.gui.theme import DARK, LIGHT
+from unlatch.gui.widgets import SplitButton
 from unlatch.gui.window import MainWindow, Page, WindowServices
 from unlatch.models import ScanReport
 
@@ -551,3 +559,67 @@ class TestVisualJourneys:
             qtbot.mouseClick(retry, Qt.MouseButton.LeftButton)
 
         assert window.headline == "report.docx is held by 2 processes."
+
+
+class TestAddButton:
+    """The Add control is a split button."""
+
+    def test_main_part_adds_files(
+        self, qtbot: QtBot, window: MainWindow, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """UX-21: clicking the main part goes straight to picking files."""
+        open_on(qtbot, window, r"C:\free\notes.docx")
+        monkeypatch.setattr(
+            QFileDialog, "getOpenFileNames", lambda *_args: ([FILE], "")
+        )
+        split = window.findChild(SplitButton)
+        assert split is not None
+
+        with qtbot.waitSignal(window.report_shown, timeout=SCAN_MS):
+            qtbot.mouseClick(split.main, Qt.MouseButton.LeftButton)
+
+        assert window.targets == (r"C:\free\notes.docx", FILE)
+
+    @pytest.mark.parametrize("open_with", ["click", "alt+down"])
+    def test_chevron_opens_menu_of_add_choices(
+        self,
+        qtbot: QtBot,
+        window: MainWindow,
+        monkeypatch: pytest.MonkeyPatch,
+        open_with: str,
+    ) -> None:
+        """UX-21: the chevron, or Alt+Down, offers files and folders below it."""
+        open_on(qtbot, window, r"C:\free\notes.docx")
+        split = window.findChild(SplitButton)
+        assert split is not None
+        shown: list[tuple[list[str], QPoint]] = []
+        monkeypatch.setattr(
+            split.menu,
+            "exec",
+            lambda point: shown.append(
+                ([a.text() for a in split.menu.actions()], point)
+            ),
+        )
+
+        if open_with == "click":
+            qtbot.mouseClick(split.chevron, Qt.MouseButton.LeftButton)
+        else:
+            split.main.setFocus()
+            qtbot.keyClick(split, Qt.Key.Key_Down, Qt.KeyboardModifier.AltModifier)
+
+        assert len(shown) == 1
+        actions, point = shown[0]
+        assert actions == ["Add &files…", "Add f&older…"]
+        assert point == split.mapToGlobal(QPoint(0, split.height()))
+
+    def test_parts_are_separate_click_targets(
+        self, qtbot: QtBot, window: MainWindow
+    ) -> None:
+        """UX-21: the two parts are distinct buttons with their own names."""
+        open_on(qtbot, window, FILE)
+        split = window.findChild(SplitButton)
+        assert split is not None
+
+        assert split.main.text() == "Add files…"
+        assert split.chevron.accessibleName() == "More add files options"
+        assert split.main.geometry().right() < split.chevron.geometry().left()

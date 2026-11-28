@@ -13,6 +13,7 @@ from unlatch.core.actions import ActionSummary
 from unlatch.core.matching import TargetSpec
 from unlatch.engine import Engine
 from unlatch.exceptions import AppError
+from unlatch.menu_sync import MenuPreference, PreferenceStore
 from unlatch.models import ScanReport
 from unlatch.output import ReportFormatter
 
@@ -51,6 +52,7 @@ class Services:
     resolver: Resolver
     shell: Callable[[], Shell]
     gui: Callable[[Sequence[str]], int]
+    preferences: PreferenceStore | None = None
 
 
 class CommandRunner:
@@ -139,12 +141,20 @@ class CommandRunner:
     def _shell(self, action: ShellAction) -> int:
         """Install, uninstall, or report the Explorer menu entry."""
         shell = self._services.shell()
+        preferences = self._services.preferences
         if action is ShellAction.INSTALL:
             shell.install()
-            self._out.write("Added 'What's holding this?' to the Explorer menu.\n")
+            if preferences is not None:
+                preferences.save(MenuPreference.AUTO)
+            self._out.write("Added 'Check locks with Unlatch' to the Explorer menu.\n")
         elif action is ShellAction.UNINSTALL:
             shell.uninstall()
-            self._out.write("Removed the Explorer menu entry.\n")
+            if preferences is not None:
+                preferences.save(MenuPreference.OFF)
+            self._out.write(
+                "Removed the Explorer menu entry. Unlatch will not add it again "
+                "until you run: unlatch shell install\n"
+            )
         else:
             state = "installed" if shell.is_installed() else "not installed"
             self._out.write(f"Explorer menu entry: {state}\n")

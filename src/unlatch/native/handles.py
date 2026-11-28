@@ -8,6 +8,7 @@ import logging
 import msvcrt
 import os
 import sys
+import time
 from collections import defaultdict
 from dataclasses import dataclass
 
@@ -42,6 +43,9 @@ logger = logging.getLogger(__name__)
 _INITIAL_BUFFER = 4 * 1024 * 1024
 _MAX_BUFFER = 1024 * 1024 * 1024
 _UNOPENABLE_PIDS = frozenset({0, 4})  # Idle and System
+STALL_MEMORY_SECONDS = 120.0
+
+type StallKey = tuple[int, int, int]
 
 
 class HandleNames:
@@ -144,9 +148,10 @@ class SystemHandleSource:
         self._guard = guard or StallGuard(stall_timeout=0.2)
         self._table = HandleTable(POINTER_SIZE)
         self._buffer_size = _INITIAL_BUFFER
-        # Kernel objects whose name lookup stalled: later scans skip them
-        # instead of waiting out the timeout again
-        self._stalled: set[int] = set()
+        # Handles whose name lookup stalled, with when: later scans within the
+        # memory skip them instead of waiting out the timeout again
+        self._stalled: dict[StallKey, float] = {}
+        self._clock = time.monotonic
 
     def collect(self, matcher: TargetMatcher, exclude: frozenset[int]) -> SourceResult:
         """Return every open handle on the targets."""
@@ -165,6 +170,18 @@ class SystemHandleSource:
                 process.close()
         return result
 
+    @staticmethod
+    def stall_key(entry: HandleEntry) -> StallKey:
+        """Identify a handle across scans.
+
+        The kernel object address identifies it when Windows reveals it;
+        otherwise the process, handle value, and access rights do, and the
+        memory expires so a reused handle value is checked again soon.
+        """
+        if entry.object_address:
+            return (entry.object_address, 0, 0)
+        return (entry.pid, entry.handle, entry.access)
+
     def _plan(
         self,
         by_pid: dict[int, list[HandleEntry]],
@@ -175,6 +192,12 @@ class SystemHandleSource:
         work: list[_Work] = []
         shared: dict[int, list[HandleEntry]] = defaultdict(list)
         skipped = 0
+        now = self._clock()
+        self._stalled = {
+            key: seen
+            for key, seen in self._stalled.items()
+            if now - seen < STALL_MEMORY_SECONDS
+        }
         for pid, entries in by_pid.items():
             process = OwnedHandle.open_process(pid, PROCESS_DUP_HANDLE)
             if not process:
@@ -184,7 +207,7 @@ class SystemHandleSource:
             processes.append(process)
             for entry in entries:
                 address = entry.object_address
-                if address in self._stalled:
+                if self.stall_key(entry) in self._stalled:
                     skipped += 1
                     continue
                 if address and address in shared:
@@ -208,10 +231,9 @@ class SystemHandleSource:
         outcome = self._guard.run(
             work, lambda item: names.resolve_in(item.process, item.entry.handle)
         )
+        now = self._clock()
         self._stalled.update(
-            item.entry.object_address
-            for item in outcome.stalled
-            if item.entry.object_address
+            (self.stall_key(item.entry), now) for item in outcome.stalled
         )
         count = len(outcome.stalled) + skipped
         if count:

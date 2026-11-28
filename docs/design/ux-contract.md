@@ -27,6 +27,7 @@ behavior.
 | UX-18 | With nothing to check, the window shows only the invitation and the two ways to add files or folders. | `test_empty_window_offers_add_buttons` |
 | UX-19 | The window follows Windows' light or dark app mode, including when it changes while open. | `test_follows_windows_color_scheme` |
 | UX-20 | A failed check explains why and offers Try again, without repeating the message. | `test_failed_check_offers_retry` |
+| UX-21 | Add is a split button: the main part picks files at once; a separate chevron (or Alt+Down) opens a menu to add files or a folder. A divider marks the two click targets. | `test_main_part_adds_files`, `test_chevron_opens_menu_of_add_choices`, `test_parts_are_separate_click_targets` |
 
 ## Visual Design
 

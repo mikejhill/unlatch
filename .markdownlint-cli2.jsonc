@@ -4,5 +4,5 @@
     "MD033": { "allowed_elements": ["picture", "source", "img", "details", "summary"] },
     "MD024": { "siblings_only": true }
   },
-  "ignores": [".venv/**", "node_modules/**", "CHANGELOG.md", "docs/ux/**"]
+  "ignores": [".venv/**", ".tmp/**", "node_modules/**", "CHANGELOG.md", "docs/ux/**"]
 }

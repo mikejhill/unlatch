@@ -82,7 +82,12 @@ ignore = [
 
 [tool.ruff.lint.pep8-naming]
 # Qt virtual overrides must keep Qt's camelCase names.
-extend-ignore-names = ["dragEnterEvent", "dropEvent", "closeEvent"]
+extend-ignore-names = [
+    "dragEnterEvent", "dragLeaveEvent", "dropEvent", "closeEvent",
+    "changeEvent", "keyPressEvent", "addItem", "itemAt", "takeAt",
+    "expandingDirections", "hasHeightForWidth", "heightForWidth",
+    "setGeometry", "sizeHint", "minimumSize",
+]
 
 [tool.ruff.lint.isort]
 known-first-party = ["unlatch", "tests", "scripts"]

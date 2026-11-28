@@ -105,10 +105,13 @@ Unlatch records every registry location any version has used, so `install` and
 | End every holder | `unlatch kill C:\path\file.txt` (asks first; `--yes` to skip) |
 | Close the blocking handles only | `unlatch release C:\path\file.txt` (asks first) |
 
-In the window: **F5** scans again, **Delete** ends the selected process,
-**Ctrl+F** filters, **Ctrl+C** copies details, and right-click offers **Open
-file location** and **Release handle**. Drop files or folders onto the window
-to add them.
+In the window, **Add…** opens one picker for files or a folder (use **Add this
+folder** for the folder you are in), or drop files and folders onto the window.
+Select one or more rows (Ctrl or Shift) and press **Delete** to end the
+processes that hold them. **F5** checks again, **Ctrl+F** filters, **Ctrl+C**
+copies the selected rows, and **Ctrl+Plus** or **Ctrl+Minus** expands or
+collapses every process. Right-click a row to copy a single value, open the file
+location, or release a handle.
 
 Closing a handle without ending its program is the advanced option: the
 program is not told, so it may lose data or crash. Ending the process is the

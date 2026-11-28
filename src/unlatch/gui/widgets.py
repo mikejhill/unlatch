@@ -107,6 +107,23 @@ class SummaryCard(Card):
         row.addWidget(self.elevate_button)
         return banner
 
+    def set_hidden(self, count: int) -> None:
+        """Say how many processes the scan could not inspect, and why."""
+        if count > 0:
+            noun = "process" if count == 1 else "processes"
+            verb = "is" if count == 1 else "are"
+            text = (
+                f"{count} {noun} started by other users or as administrator "
+                f"{verb} hidden and could also hold these items."
+            )
+        else:
+            text = "Processes started by other users or as administrator are hidden."
+        self.banner_text.setText(text)
+        self.banner_text.setToolTip(
+            "Without administrator rights, Windows does not let Unlatch look "
+            "inside these processes. Restart as administrator to include them."
+        )
+
     def retint(self, palette: Palette) -> None:
         """Re-draw the icons for a new palette."""
         self.shield.show_glyph(Glyph.SHIELD, palette.muted)

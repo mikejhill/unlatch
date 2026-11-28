@@ -7,19 +7,22 @@ user can see or do.
 
 from __future__ import annotations
 
+import sys
 import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QMimeData, QPoint, Qt, QUrl
-from PySide6.QtGui import QDropEvent, QGuiApplication
+from PySide6.QtGui import QDragEnterEvent, QDragLeaveEvent, QDropEvent, QGuiApplication
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QApplication,
-    QFileDialog,
     QLabel,
     QLineEdit,
     QPushButton,
+    QToolButton,
     QWidget,
 )
 from pytestqt.qtbot import QtBot
@@ -29,11 +32,13 @@ from unlatch.core.actions import LockActions
 from unlatch.core.finder import LockFinder, SourceResult
 from unlatch.core.matching import TargetMatcher, TargetSpec, WindowsPath
 from unlatch.exceptions import PlatformError, TargetError
+from unlatch.gui.app import APP_USER_MODEL_ID, GuiApplication
 from unlatch.gui.icons import Glyph
 from unlatch.gui.theme import DARK, LIGHT
 from unlatch.gui.widgets import SplitButton
 from unlatch.gui.window import MainWindow, Page, WindowServices
 from unlatch.models import ScanReport
+from unlatch.picking import PickMode
 
 pytestmark = pytest.mark.ux
 
@@ -74,6 +79,8 @@ class Machine:
     gate: threading.Event | None = None
     relaunched: list[tuple[str, ...]] = field(default_factory=list)
     refuse_relaunch: bool = False
+    picks: dict[PickMode, list[str]] = field(default_factory=dict)
+    pick_calls: list[PickMode] = field(default_factory=list)
 
     def scan(self, specs: Sequence[TargetSpec]) -> ScanReport:
         """Scan with the real finder, optionally waiting on the gate first."""
@@ -112,7 +119,14 @@ class Machine:
             elevated=self.elevated,
             relaunch_elevated=self.relaunch,
             prompts=self.prompts,
+            pick=self.pick,
         )
+
+    def pick(self, mode: PickMode, parent: QWidget) -> list[str]:
+        """Answer a picker request from ``picks``."""
+        del parent
+        self.pick_calls.append(mode)
+        return list(self.picks.get(mode, []))
 
 
 @dataclass
@@ -173,6 +187,18 @@ def select_process(window: MainWindow, pid: int) -> None:
         item = window.tree.topLevelItem(index)
         if item is not None and item.text(1) == str(pid):
             window.tree.setCurrentItem(item)
+            return
+    raise AssertionError(f"PID {pid} is not listed")
+
+
+def select_first_hold(window: MainWindow, pid: int) -> None:
+    """Select the first hold row of the process with ``pid``."""
+    for index in range(window.tree.topLevelItemCount()):
+        item = window.tree.topLevelItem(index)
+        if item is not None and item.text(1) == str(pid):
+            child = item.child(0)
+            assert child is not None, f"PID {pid} has no hold rows"
+            window.tree.setCurrentItem(child)
             return
     raise AssertionError(f"PID {pid} is not listed")
 
@@ -304,7 +330,11 @@ class TestJourneys:
         assert elevated_banner is not None
         assert banner.isVisible() is True
         assert elevated_banner.isVisible() is False
-        assert "3 hidden" in standard.summary_detail
+        assert standard.hidden_note == (
+            "3 processes started by other users or as administrator are hidden "
+            "and could also hold these items."
+        )
+        assert "hidden" not in standard.summary_detail
 
     def test_restart_elevated_keeps_targets(
         self, qtbot: QtBot, window: MainWindow, machine: Machine
@@ -455,7 +485,7 @@ class TestJourneys:
         assert selected.pid == 100
 
     def test_copy_details(self, qtbot: QtBot, window: MainWindow) -> None:
-        """UX-15: Ctrl+C copies the selection, or the whole report."""
+        """UX-15: Ctrl+C copies the selected rows, or the whole report."""
         open_on(qtbot, window, FILE)
         clipboard = QGuiApplication.clipboard()
 
@@ -466,7 +496,7 @@ class TestJourneys:
         single = clipboard.text()
 
         assert whole.startswith(f"{FILE} is held by 2 processes.")
-        assert single == f"WINWORD.EXE (PID 100, PC\\me)\n  Open handle  {FILE}\n"
+        assert single == "WINWORD.EXE\t100\tPC\\me\t1 hold\n"
 
     def test_title_names_targets(self, qtbot: QtBot, window: MainWindow) -> None:
         """UX-16: the title names the first target and counts the rest."""
@@ -510,7 +540,7 @@ class TestVisualJourneys:
             if button.isVisible()
         ]
 
-        assert buttons == ["Add files…", "Add folder…"]
+        assert buttons == ["Add files or a folder…", "Add folder…"]
 
     def test_follows_windows_color_scheme(
         self, qtbot: QtBot, window: MainWindow
@@ -564,14 +594,12 @@ class TestVisualJourneys:
 class TestAddButton:
     """The Add control is a split button."""
 
-    def test_main_part_adds_files(
-        self, qtbot: QtBot, window: MainWindow, monkeypatch: pytest.MonkeyPatch
+    def test_main_part_adds_files_or_a_folder(
+        self, qtbot: QtBot, window: MainWindow, machine: Machine
     ) -> None:
-        """UX-21: clicking the main part goes straight to picking files."""
+        """UX-21: the main part opens one picker for files or a folder."""
         open_on(qtbot, window, r"C:\free\notes.docx")
-        monkeypatch.setattr(
-            QFileDialog, "getOpenFileNames", lambda *_args: ([FILE], "")
-        )
+        machine.picks[PickMode.ANY] = [FILE]
         split = window.findChild(SplitButton)
         assert split is not None
 
@@ -579,6 +607,7 @@ class TestAddButton:
             qtbot.mouseClick(split.main, Qt.MouseButton.LeftButton)
 
         assert window.targets == (r"C:\free\notes.docx", FILE)
+        assert machine.pick_calls == [PickMode.ANY]
 
     @pytest.mark.parametrize("open_with", ["click", "alt+down"])
     def test_chevron_opens_menu_of_add_choices(
@@ -620,6 +649,139 @@ class TestAddButton:
         split = window.findChild(SplitButton)
         assert split is not None
 
-        assert split.main.text() == "Add files…"
-        assert split.chevron.accessibleName() == "More add files options"
+        assert split.main.text() == "Add…"
+        assert split.chevron.accessibleName() == "More add options"
         assert split.main.geometry().right() < split.chevron.geometry().left()
+
+
+class TestRoundTwo:
+    """Promises added after the 0.4.0 review."""
+
+    def test_selection_is_one_band(self, qtbot: QtBot, window: MainWindow) -> None:
+        """UX-22: a selected row is one continuous band, not a bubble per cell."""
+        open_on(qtbot, window, FILE)
+        sheet = window.styleSheet()
+        rule = sheet[sheet.index("QTreeWidget::item {") :].split("}", 1)[0]
+
+        assert (
+            window.tree.selectionBehavior()
+            == QAbstractItemView.SelectionBehavior.SelectRows
+        )
+        assert "border-radius" not in rule
+        assert "QTreeWidget::branch:selected" in sheet
+
+    def test_end_button_names_the_holding_process(
+        self, qtbot: QtBot, window: MainWindow
+    ) -> None:
+        """UX-23: with a hold selected, End names the process that holds it."""
+        open_on(qtbot, window, FILE)
+        select_first_hold(window, 100)
+
+        end = window.findChild(QPushButton, "danger")
+
+        assert end is not None
+        assert end.text().replace("&", "") == "End WINWORD.EXE"
+
+    def test_ends_several_selected_processes(
+        self, qtbot: QtBot, window: MainWindow, machine: Machine
+    ) -> None:
+        """UX-24: several processes can be selected and ended together."""
+        open_on(qtbot, window, FILE)
+        window.tree.selectAll()
+        end = window.findChild(QPushButton, "danger")
+        assert end is not None
+        label = end.text().replace("&", "")
+
+        with qtbot.waitSignal(window.report_shown, timeout=SCAN_MS):
+            qtbot.keyClick(window, Qt.Key.Key_Delete)
+
+        assert label == "End 2 processes"
+        assert sorted(machine.processes.terminated) == [100, 200]
+        assert "explorer.exe (PID 200" in machine.prompts.questions[0]
+        assert "WINWORD.EXE (PID 100" in machine.prompts.questions[0]
+
+    def test_expand_and_collapse_all(self, qtbot: QtBot, window: MainWindow) -> None:
+        """UX-25: one click (or Ctrl+Minus and Ctrl+Plus) collapses or expands all."""
+        open_on(qtbot, window, FILE)
+        collapse = window.findChild(QToolButton, "collapseAll")
+        expand = window.findChild(QToolButton, "expandAll")
+        assert collapse is not None
+        assert expand is not None
+        tops = [
+            window.tree.topLevelItem(i) for i in range(window.tree.topLevelItemCount())
+        ]
+
+        qtbot.mouseClick(collapse, Qt.MouseButton.LeftButton)
+        collapsed = [item.isExpanded() for item in tops if item is not None]
+        qtbot.keyClick(window, Qt.Key.Key_Equal, Qt.KeyboardModifier.ControlModifier)
+        expanded = [item.isExpanded() for item in tops if item is not None]
+
+        assert collapsed == [False, False]
+        assert expanded == [True, True]
+
+    def test_copy_one_value_or_a_whole_process(
+        self, qtbot: QtBot, window: MainWindow
+    ) -> None:
+        """UX-26: copy a single cell, or a process with every hold, by name."""
+        open_on(qtbot, window, FILE)
+        select_first_hold(window, 100)
+        menu = {a.text(): a for a in window.context_menu(column=3).actions()}
+
+        menu["Copy path"].trigger()
+        path = QGuiApplication.clipboard().text()
+        menu["Copy WINWORD.EXE with all 1 holds"].trigger()
+        whole = QGuiApplication.clipboard().text()
+
+        assert path == FILE
+        assert whole.startswith("WINWORD.EXE (PID 100")
+        assert "Open handle" in whole
+
+    def test_remove_one_target(self, qtbot: QtBot, window: MainWindow) -> None:
+        """UX-27: each item has its own remove button."""
+        open_on(qtbot, window, FILE, r"C:\free\notes.docx")
+        remove = next(
+            b
+            for b in window.findChildren(QToolButton, "chipRemove")
+            if b.accessibleName() == "Remove report.docx"
+        )
+
+        with qtbot.waitSignal(window.report_shown, timeout=SCAN_MS):
+            qtbot.mouseClick(remove, Qt.MouseButton.LeftButton)
+
+        assert window.targets == (r"C:\free\notes.docx",)
+
+    def test_drop_overlay_says_what_will_happen(
+        self, window: MainWindow, tmp_path: Path
+    ) -> None:
+        """UX-28: dragging over the window shows what a drop would add."""
+        (tmp_path / "a.txt").write_text("x", encoding="utf-8")
+        mime = QMimeData()
+        mime.setUrls(
+            [
+                QUrl.fromLocalFile(str(tmp_path / "a.txt")),
+                QUrl.fromLocalFile(str(tmp_path)),
+            ]
+        )
+        enter = QDragEnterEvent(
+            QPoint(20, 20).toPointF(),
+            Qt.DropAction.CopyAction,
+            mime,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+
+        window.dragEnterEvent(enter)
+        shown = window.drop_overlay_text
+        window.dragLeaveEvent(QDragLeaveEvent())
+
+        assert shown == "Add 1 file and 1 folder"
+        assert window.drop_overlay_text is None
+
+    @pytest.mark.skipif(
+        sys.platform != "win32", reason="taskbar identity is Windows-only"
+    )
+    def test_taskbar_identity(self) -> None:
+        """UX-29: Unlatch has its own taskbar group, not pythonw.exe's."""
+        GuiApplication.set_taskbar_identity()
+
+        assert GuiApplication.taskbar_identity() == APP_USER_MODEL_ID

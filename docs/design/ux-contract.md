@@ -14,20 +14,29 @@ behavior.
 | UX-05 | Ending a program asks first, naming the program and PID. Cancel is the default, and cancelling changes nothing. | `test_end_process_asks_and_cancel_keeps_running` |
 | UX-06 | After an action, the window scans again by itself and shows the new state. | `test_end_process_then_rescans` |
 | UX-07 | When an action is refused (the program changed or Windows denied it), the reason is shown and the list is refreshed. | `test_refused_action_explains_and_refreshes` |
-| UX-08 | When not running as administrator, a note under the answer says some processes are hidden, and the counts include how many. The note is absent when elevated. | `test_visibility_banner_and_hidden_count` |
+| UX-08 | When not running as administrator, a note under the answer says how many processes are hidden, why, and that they could also hold the items; its tooltip explains the remedy. The note is absent when elevated. | `test_visibility_banner_and_hidden_count` |
 | UX-09 | Restart as administrator reopens on the same targets and closes this window; if the user declines the prompt, the window stays and says why. | `test_restart_elevated_keeps_targets`, `test_declined_elevation_keeps_window` |
 | UX-10 | Every main action has a key: F5 refresh, Delete end process, Ctrl+F filter, Ctrl+C copy, Escape clears the filter and then closes. | `test_keyboard_shortcuts` |
 | UX-11 | Typing in the filter hides programs whose name, PID, user, and paths do not contain the text. | `test_filter_hides_non_matching` |
-| UX-12 | Files and folders can be added by dropping them or with the add buttons. Duplicates are ignored. A path that does not exist is reported in the status bar without a dialog. | `test_drop_adds_targets_and_reports_bad_paths` |
+| UX-12 | Files and folders can be added by dropping them or with Add. Duplicates are ignored. A path that does not exist is reported in the status bar without a dialog. | `test_drop_adds_targets_and_reports_bad_paths` |
 | UX-13 | Releasing a handle is an advanced action: it lives in the context menu, warns that the program may crash, and is unavailable for loaded modules. | `test_release_is_advanced_and_warns` |
 | UX-14 | The selected program stays selected across a refresh. | `test_selection_survives_refresh` |
-| UX-15 | Copy puts the selected program's details, or the whole report, on the clipboard as text. | `test_copy_details` |
+| UX-15 | Ctrl+C copies the selected rows as text (or the whole report when nothing is selected). | `test_copy_details` |
 | UX-16 | The title names the first target and how many more there are. | `test_title_names_targets` |
 | UX-17 | A status icon beside the answer shows the outcome at a glance: a closed lock when held, an open lock when free. | `test_answer_icon_matches_the_outcome`, `test_free_target_shows_open_lock` |
 | UX-18 | With nothing to check, the window shows only the invitation and the two ways to add files or folders. | `test_empty_window_offers_add_buttons` |
 | UX-19 | The window follows Windows' light or dark app mode, including when it changes while open. | `test_follows_windows_color_scheme` |
 | UX-20 | A failed check explains why and offers Try again, without repeating the message. | `test_failed_check_offers_retry` |
-| UX-21 | Add is a split button: the main part picks files at once; a separate chevron (or Alt+Down) opens a menu to add files or a folder. A divider marks the two click targets. | `test_main_part_adds_files`, `test_chevron_opens_menu_of_add_choices`, `test_parts_are_separate_click_targets` |
+| UX-21 | Add is a split button: the main part opens one picker for files or a folder (Add this folder); a separate chevron (or Alt+Down) offers Add files or Add folder. A divider marks the two click targets. | `test_main_part_adds_files_or_a_folder`, `test_chevron_opens_menu_of_add_choices`, `test_parts_are_separate_click_targets` |
+| UX-22 | A selected row is one continuous band across every column and the branch area, never a separate bubble per cell. | `test_selection_is_one_band` |
+| UX-23 | End process names what it will end: the process that holds the selected item (for example "End WINWORD.EXE"), never a process named after the file. | `test_end_button_names_the_holding_process` |
+| UX-24 | Several processes can be selected (Ctrl or Shift) and ended together after one confirmation that lists them. | `test_ends_several_selected_processes` |
+| UX-25 | Expand all and Collapse all are one click away (and Ctrl+Plus, Ctrl+Minus). | `test_expand_and_collapse_all` |
+| UX-26 | Any single value can be copied from the context menu ("Copy path", "Copy PID"), and copying a process with all its holds says so ("Copy WINWORD.EXE with all 3 holds"). | `test_copy_one_value_or_a_whole_process` |
+| UX-27 | Each checked item has its own remove button; Clear removes them all. | `test_remove_one_target` |
+| UX-28 | Dragging over the window shows what a drop will add ("Add 2 files and 1 folder") before release. | `test_drop_overlay_says_what_will_happen` |
+| UX-29 | Unlatch has its own taskbar group and icon, separate from other Python apps. | `test_taskbar_identity` |
+| UX-30 | The picker accepts files other programs have open (such as pagefile.sys) without a warning. | `tests/e2e/test_picker.py` |
 
 ## Visual Design
 

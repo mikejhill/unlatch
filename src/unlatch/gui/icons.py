@@ -33,6 +33,9 @@ class Glyph(StrEnum):
     )
     ADD = '<path d="M12 5v14M5 12h14" {s}/>'
     CHEVRON = '<path d="M6.5 9.5L12 15l5.5-5.5" {s}/>'
+    CLOSE = '<path d="M7 7l10 10M17 7L7 17" {s}/>'
+    EXPAND = '<path d="M7 5.5l5 5 5-5" {s}/><path d="M7 13.5l5 5 5-5" {s}/>'
+    COLLAPSE = '<path d="M7 10.5l5-5 5 5" {s}/><path d="M7 18.5l5-5 5 5" {s}/>'
     SHIELD = (
         '<path d="M12 3.5l7 2.75v5.5c0 4.25-3 7.5-7 8.75'
         '-4-1.25-7-4.5-7-8.75v-5.5z" {s}/>'

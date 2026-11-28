@@ -10,7 +10,7 @@
 
 [![CI](https://github.com/mikejhill/unlatch/actions/workflows/ci.yml/badge.svg)](https://github.com/mikejhill/unlatch/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/unlatch.svg)](https://pypi.org/project/unlatch/)
-[![Release](https://img.shields.io/github/v/release/mikejhill/unlatch)](https://github.com/mikejhill/unlatch/releases)
+[![Release](https://github.com/mikejhill/unlatch/actions/workflows/release.yml/badge.svg)](https://github.com/mikejhill/unlatch/actions/workflows/release.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/mikejhill/unlatch/blob/main/LICENSE)
 
 "The action can't be completed because the file is open in another program."
@@ -135,6 +135,8 @@ safer choice.
 | [Brand](docs/brand/README.md) | Name, icon, and asset rules |
 | [Testing](docs/testing.md) | Test suites, markers, and mutation testing |
 | [Releasing](docs/releasing.md) | How versions and releases are produced |
+| [Decisions](docs/decisions/README.md) | Why Unlatch is built the way it is |
+| [All documentation](docs/README.md) | Index of everything under `docs/` |
 | [Contributing](CONTRIBUTING.md) | Setup and the quality gate |
 
 ## License

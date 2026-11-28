@@ -10,6 +10,14 @@ name: Release
 on:
   push:
     branches: [main]
+  # Recovery only: rebuild and attach the files of a release that already
+  # exists (for example after a failed build). It never creates a release.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to rebuild, such as v0.1.0
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -21,6 +29,7 @@ concurrency:
 jobs:
   release-please:
     name: Version and changelog
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -82,14 +91,32 @@ jobs:
   build:
     name: Build and verify distributions
     needs: release-please
-    if: needs.release-please.outputs.release_created == 'true'
+    if: >-
+      always() &&
+      (needs.release-please.outputs.release_created == 'true' ||
+      (github.event_name == 'workflow_dispatch' && inputs.tag != ''))
     runs-on: windows-latest
+    outputs:
+      tag_name: ${{ steps.tag.outputs.name }}
     timeout-minutes: 15
     steps:
+      - name: Choose the tag
+        id: tag
+        env:
+          CREATED: ${{ needs.release-please.outputs.tag_name }}
+          REQUESTED: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          tag="${CREATED:-$REQUESTED}"
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "Not a release tag: $tag"
+            exit 1
+          fi
+          echo "name=$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ needs.release-please.outputs.tag_name }}
+          ref: ${{ steps.tag.outputs.name }}
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - name: Build sdist and wheel
         run: uv build
@@ -98,7 +125,7 @@ jobs:
       - name: Version must match the release tag
         shell: pwsh
         env:
-          TAG: ${{ needs.release-please.outputs.tag_name }}
+          TAG: ${{ steps.tag.outputs.name }}
         run: |
           $wheel = (Get-ChildItem dist/*.whl).Name
           $version = $env:TAG.TrimStart('v')
@@ -114,6 +141,8 @@ jobs:
             & .smoke/Scripts/unlatch.exe check $file
             if ($LASTEXITCODE -ne 3) { throw "the released wheel did not detect the held file" }
           } finally { $holder.Dispose() }
+          # check exits 3 by design above; the step itself succeeded
+          exit 0
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
@@ -121,7 +150,8 @@ jobs:
 
   github-release:
     name: Attest and attach to the GitHub release
-    needs: [release-please, build]
+    needs: build
+    if: always() && needs.build.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -140,13 +170,13 @@ jobs:
       - name: Attach distributions to the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release-please.outputs.tag_name }}
+          TAG: ${{ needs.build.outputs.tag_name }}
         run: gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
 
   publish-pypi:
     name: Publish to PyPI
-    needs: [release-please, build]
-    if: vars.PYPI_PUBLISH == 'true'
+    needs: build
+    if: always() && needs.build.result == 'success' && vars.PYPI_PUBLISH == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:

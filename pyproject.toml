@@ -144,7 +144,7 @@ perf = { cmd = "pytest tests/perf -p no:randomly", help = "Run performance budge
 ux = { cmd = "pytest tests/ux", help = "Run UX journey tests" }
 ux-snapshots = { cmd = "pytest tests/ux --ux-snapshots=docs/ux/snapshots", help = "Run UX journeys and save a PNG per step" }
 brand = { cmd = "python scripts/render_brand.py", help = "Regenerate brand PNG and ICO exports from docs/brand/icon.svg" }
-mutate = { shell = "mutmut run; mutmut results --all true > mutants/results.txt; python scripts/mutation_report.py mutants/results.txt", help = "Mutation testing (Linux or WSL; uv run --group mutation poe mutate)" }
+mutate = { env = { HYPOTHESIS_PROFILE = "mutation" }, shell = "mutmut run; mutmut results --all true > mutants/results.txt; python scripts/mutation_report.py mutants/results.txt", help = "Mutation testing (Linux or WSL; uv run --group mutation poe mutate)" }
 lint-workflows = { shell = "uvx --from actionlint-py actionlint && uvx zizmor --offline .github/workflows", help = "Lint GitHub Actions workflows (actionlint + zizmor)" }
 fix = { sequence = ["format", "lint-fix"], help = "Auto-fix formatting and lint" }
 check = { sequence = ["format-check", "lint", "typecheck", "test", "perf"], help = "Run every quality gate" }

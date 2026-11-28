@@ -269,8 +269,10 @@ jobs:
         # reads its JSON report: a missing or partial report fails as a scanner
         # error, and only vulnerabilities with a fixed version fail the build.
         run: |
-          uv export --frozen --all-groups --no-emit-project --no-header \
+          uv export --quiet --frozen --all-groups --no-emit-project --no-header \
             --output-file requirements-audit.txt
+          # Drop environment markers so Windows-only packages are audited too
+          sed -E -i '/^[A-Za-z0-9]/s/ ;[^\\]*/ /' requirements-audit.txt
           uvx pip-audit --disable-pip --require-hashes --requirement requirements-audit.txt \
             --format json --output audit.json || true
           python3 - <<'PY'

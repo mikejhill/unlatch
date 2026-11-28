@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import ctypes
+import ctypes.wintypes
 import logging
 import msvcrt
 import os
 import sys
 from collections import defaultdict
-from ctypes import wintypes
 from dataclasses import dataclass
 
 from unlatch.core.devices import DevicePathMap
@@ -61,7 +61,7 @@ class HandleNames:
 
     def resolve_in(self, process: int, handle: int) -> str | None:
         """Duplicate ``handle`` out of an open process and return its disk path."""
-        duplicate = wintypes.HANDLE()
+        duplicate = ctypes.wintypes.HANDLE()
         if not Win32.DuplicateHandle(
             process,
             handle,
@@ -96,7 +96,7 @@ class HandleNames:
     def _object_name(self, handle: int) -> str | None:
         r"""The kernel name of the object, such as ``\Device\HarddiskVolume3\x``."""
         buffer = self._local.object_buffer
-        needed = wintypes.ULONG()
+        needed = ctypes.wintypes.ULONG()
         status = Win32.NtQueryObject(
             handle,
             OBJECT_NAME_INFORMATION,
@@ -240,7 +240,7 @@ class SystemHandleSource:
         size = self._buffer_size
         while size <= _MAX_BUFFER:
             buffer = ctypes.create_string_buffer(size)
-            needed = wintypes.ULONG()
+            needed = ctypes.wintypes.ULONG()
             status = Win32.NtQuerySystemInformation(
                 SYSTEM_EXTENDED_HANDLE_INFORMATION, buffer, size, ctypes.byref(needed)
             )

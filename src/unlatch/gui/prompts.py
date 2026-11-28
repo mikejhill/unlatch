@@ -12,11 +12,9 @@ class Prompts(Protocol):
 
     def confirm(self, parent: QWidget, title: str, text: str, action: str) -> bool:
         """Ask before a destructive action; True means go ahead."""
-        ...
 
     def error(self, parent: QWidget, title: str, text: str) -> None:
         """Tell the user an action failed."""
-        ...
 
 
 class DialogPrompts:

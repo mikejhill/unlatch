@@ -61,11 +61,9 @@ class Actions(Protocol):
 
     def end_process(self, process: HoldingProcess) -> None:
         """End a process."""
-        ...
 
     def release(self, process: HoldingProcess, hold: Hold) -> None:
         """Close one handle."""
-        ...
 
 
 @dataclass(frozen=True, slots=True)

@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import ctypes
+import ctypes.wintypes
 import logging
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
-from ctypes import wintypes
 
 import psutil
 
@@ -80,7 +80,7 @@ class ModuleSource:
         with OwnedHandle.open_process(pid, PROCESS_QUERY_LIMITED_INFORMATION) as proc:
             if not proc:
                 return None
-            size = wintypes.DWORD(MAX_LONG_PATH)
+            size = ctypes.wintypes.DWORD(MAX_LONG_PATH)
             buffer = self._local.buffer
             if not Win32.QueryFullProcessImageNameW(
                 proc.value, 0, buffer, ctypes.byref(size)
@@ -94,8 +94,8 @@ class ModuleSource:
         with OwnedHandle.open_process(pid, access) as proc:
             if not proc:
                 return []
-            slots = (wintypes.HMODULE * _MODULE_SLOTS)()
-            needed = wintypes.DWORD()
+            slots = (ctypes.wintypes.HMODULE * _MODULE_SLOTS)()
+            needed = ctypes.wintypes.DWORD()
             if not Win32.EnumProcessModulesEx(
                 proc.value,
                 slots,
@@ -104,7 +104,9 @@ class ModuleSource:
                 LIST_MODULES_ALL,
             ):
                 return []
-            count = min(needed.value // ctypes.sizeof(wintypes.HMODULE), _MODULE_SLOTS)
+            count = min(
+                needed.value // ctypes.sizeof(ctypes.wintypes.HMODULE), _MODULE_SLOTS
+            )
             paths = []
             buffer = self._local.buffer
             for module in slots[:count]:

@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import ctypes
+import ctypes.wintypes
 import string
-from ctypes import wintypes
 
 from unlatch.core.devices import DevicePathMap
 from unlatch.native.win32 import INVALID_HANDLE_VALUE, Win32
@@ -61,7 +61,7 @@ class DeviceMounts:
     def _mount_paths(volume: str) -> list[str]:
         """Drive letters and folders where ``volume`` is mounted."""
         buffer = ctypes.create_unicode_buffer(_MULTI_SZ_CHARS)
-        needed = wintypes.DWORD()
+        needed = ctypes.wintypes.DWORD()
         if not Win32.GetVolumePathNamesForVolumeNameW(
             volume, buffer, _MULTI_SZ_CHARS, ctypes.byref(needed)
         ):

@@ -27,15 +27,12 @@ class Shell(Protocol):
 
     def install(self) -> None:
         """Add the menu entry."""
-        ...
 
     def uninstall(self) -> None:
         """Remove the menu entry."""
-        ...
 
     def is_installed(self) -> bool:
         """True when the entry is present."""
-        ...
 
 
 class Resolver(Protocol):
@@ -43,7 +40,6 @@ class Resolver(Protocol):
 
     def resolve(self, paths: Sequence[str]) -> list[TargetSpec]:
         """Resolve and validate paths."""
-        ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,7 +76,7 @@ class CommandRunner:
                 return self._scan(settings)
             case Command.CHECK:
                 return self._check(settings)
-            case Command.KILL | Command.RELEASE:
+            case _:  # Command.KILL or Command.RELEASE
                 return self._free(settings)
 
     def _scan(self, settings: Settings) -> int:

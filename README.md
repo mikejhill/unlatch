@@ -21,7 +21,14 @@ lists every process that has it open, has a working directory inside it, or
 has it loaded as a program or DLL. End the process in one click, or, as an
 advanced step, close just the handle that blocks you.
 
-![The Unlatch window listing two programs that hold a document: one with an open handle and one with it loaded as a module](https://raw.githubusercontent.com/mikejhill/unlatch/main/docs/images/window.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/mikejhill/unlatch/main/docs/images/window-dark.png">
+  <img
+    src="https://raw.githubusercontent.com/mikejhill/unlatch/main/docs/images/window-light.png"
+    alt="The Unlatch window: two items held by three processes, each with its
+      PID, user, and what it holds"
+    width="760">
+</picture>
 
 ## Features
 

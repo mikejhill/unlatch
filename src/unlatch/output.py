@@ -8,16 +8,50 @@ from unlatch.core.actions import ActionSummary
 from unlatch.models import HoldingProcess, ScanReport
 
 
+class TextStyle:
+    """ANSI emphasis for terminals; every method is a no-op when disabled."""
+
+    def __init__(self, *, enabled: bool) -> None:
+        self._enabled = enabled
+
+    def _wrap(self, code: str, text: str) -> str:
+        """Wrap ``text`` in an SGR code when enabled."""
+        return f"\x1b[{code}m{text}\x1b[0m" if self._enabled else text
+
+    def bold(self, text: str) -> str:
+        """Bold text."""
+        return self._wrap("1", text)
+
+    def dim(self, text: str) -> str:
+        """De-emphasized text."""
+        return self._wrap("2", text)
+
+    def green(self, text: str) -> str:
+        """Success-colored text."""
+        return self._wrap("32", text)
+
+    def yellow(self, text: str) -> str:
+        """Attention-colored text."""
+        return self._wrap("33", text)
+
+
 class ReportFormatter:
     """Plain-text and JSON views of a scan report, shared by CLI and GUI."""
 
     @staticmethod
-    def target_summary(report: ScanReport) -> str:
-        """Describe the targets in a few words."""
+    def leaf_name(path: str) -> str:
+        """The last component of a path; a drive or share root is kept whole."""
+        leaf = path.rstrip("\\").rsplit("\\", 1)[-1]
+        return path if not leaf or leaf.endswith(":") else leaf
+
+    @classmethod
+    def target_summary(cls, report: ScanReport, *, short: bool = False) -> str:
+        """Describe the targets in a few words; ``short`` uses the last name only."""
         targets = report.targets
-        if len(targets) == 1:
-            return targets[0].path
-        return f"{len(targets)} items"
+        if len(targets) != 1:
+            return f"{len(targets)} items"
+        path = targets[0].path
+        return cls.leaf_name(path) if short else path
 
     @staticmethod
     def process_title(process: HoldingProcess) -> str:
@@ -28,9 +62,9 @@ class ReportFormatter:
         return f"{process.name} ({', '.join(details)})"
 
     @classmethod
-    def headline(cls, report: ScanReport) -> str:
+    def headline(cls, report: ScanReport, *, short: bool = False) -> str:
         """Summarize the outcome in one sentence."""
-        subject = cls.target_summary(report)
+        subject = cls.target_summary(report, short=short)
         count = len(report.processes)
         if count == 0:
             return f"Nothing is holding {subject}."
@@ -50,18 +84,21 @@ class ReportFormatter:
         )
 
     @classmethod
-    def text(cls, report: ScanReport) -> str:
-        """Full plain-text report."""
-        lines = [cls.headline(report)]
+    def text(cls, report: ScanReport, *, color: bool = False) -> str:
+        """Full plain-text report; ``color`` adds terminal emphasis."""
+        style = TextStyle(enabled=color)
+        tone = style.green if report.is_free else style.yellow
+        lines = [style.bold(tone(cls.headline(report)))]
         for process in report.processes:
             lines.append("")
-            lines.append(cls.process_title(process))
+            lines.append(style.bold(cls.process_title(process)))
             width = max(len(hold.kind.label) for hold in process.holds)
             lines.extend(
-                f"  {hold.kind.label:<{width}}  {hold.path}" for hold in process.holds
+                f"  {style.dim(f'{hold.kind.label:<{width}}')}  {hold.path}"
+                for hold in process.holds
             )
         notes = [cls.visibility_note(report), *report.warnings]
-        extra = [note for note in notes if note is not None]
+        extra = [style.dim(note) for note in notes if note is not None]
         if extra:
             lines.append("")
             lines.extend(extra)

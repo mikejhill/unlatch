@@ -1,4 +1,4 @@
-"""The main window: targets, scan results, and actions."""
+"""The main window: targets, the answer, the holding programs, and actions."""
 
 from __future__ import annotations
 
@@ -8,9 +8,10 @@ from dataclasses import dataclass, field
 from functools import partial
 from typing import Protocol, override
 
-from PySide6.QtCore import QFileInfo, QPoint, Qt, QUrl, Signal
+from PySide6.QtCore import QEvent, QFileInfo, QPoint, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import (
     QAction,
+    QColor,
     QDesktopServices,
     QDragEnterEvent,
     QDropEvent,
@@ -23,19 +24,16 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QFileDialog,
     QFileIconProvider,
-    QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QLineEdit,
-    QListWidget,
-    QListWidgetItem,
     QMainWindow,
     QMenu,
     QProgressBar,
     QPushButton,
     QStackedWidget,
-    QStyle,
+    QToolButton,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -45,8 +43,11 @@ from PySide6.QtWidgets import (
 from unlatch import APP_NAME
 from unlatch.core.matching import TargetSpec, WindowsPath
 from unlatch.exceptions import AppError
+from unlatch.gui.icons import Glyph, Icons
 from unlatch.gui.prompts import DialogPrompts, Prompts
 from unlatch.gui.scanner import ScanController, ScanFunction
+from unlatch.gui.theme import Theme
+from unlatch.gui.widgets import Card, GlyphLabel, StatePage, SummaryCard
 from unlatch.models import Hold, HoldingProcess, HoldKind, ScanReport
 from unlatch.output import ReportFormatter
 
@@ -54,6 +55,8 @@ logger = logging.getLogger(__name__)
 
 PROCESS_ROLE = Qt.ItemDataRole.UserRole
 HOLD_ROLE = Qt.ItemDataRole.UserRole + 1
+COLUMNS = ("Process", "PID", "User", "Holds")
+NAMES_SHOWN = 3  # target names listed before "and N more"
 
 
 class Actions(Protocol):
@@ -100,15 +103,22 @@ class MainWindow(QMainWindow):
         self._specs: list[TargetSpec] = []
         self._report: ScanReport | None = None
         self._notice = ""
+        self._palette = Theme.current()
         self._icons = QFileIconProvider()
         self._scanner = ScanController(services.scan, self)
         self._scanner.started.connect(self._on_scan_started)
         self._scanner.finished.connect(self._show_report)
         self._scanner.failed.connect(self._show_error)
         self.setAcceptDrops(True)
-        self.resize(860, 560)
+        self.resize(920, 600)
+        self.setMinimumSize(640, 440)
         self._build()
+        self._apply_theme()
+        self._show_empty()
         self._update_title()
+        hints = QGuiApplication.styleHints()
+        # A bound slot (not a lambda) is disconnected when the window is destroyed
+        hints.colorSchemeChanged.connect(self._on_color_scheme_changed)
 
     # Public API
 
@@ -124,8 +134,18 @@ class MainWindow(QMainWindow):
 
     @property
     def headline(self) -> str:
-        """The one-sentence summary above the results."""
-        return self._headline.text()
+        """The one-sentence answer at the top of the window."""
+        return self._summary.headline.text()
+
+    @property
+    def summary_detail(self) -> str:
+        """The line under the headline: counts, timing, and anything skipped."""
+        return self._summary.detail.text()
+
+    @property
+    def status_glyph(self) -> Glyph | None:
+        """The status icon beside the answer, or None while it is hidden."""
+        return self._summary.icon.glyph if self._summary.isVisible() else None
 
     @property
     def tree(self) -> QTreeWidget:
@@ -159,9 +179,10 @@ class MainWindow(QMainWindow):
         if not self._specs:
             self._report = None
             self._tree.clear()
-            self._headline.clear()
-            self._pages.setCurrentIndex(Page.EMPTY)
-            self.statusBar().showMessage(self._take_notice())
+            self._show_empty()
+            notice = self._take_notice()
+            if notice:
+                self.statusBar().showMessage(notice, 10_000)
             return
         self._scanner.request(self._specs)
 
@@ -170,151 +191,129 @@ class MainWindow(QMainWindow):
     def _build(self) -> None:
         """Create the widgets."""
         central = QWidget(self)
+        central.setObjectName("central")
         layout = QVBoxLayout(central)
-        layout.setContentsMargins(16, 12, 16, 8)
-        layout.setSpacing(10)
-        layout.addWidget(self._build_banner())
-        layout.addLayout(self._build_targets())
-        layout.addLayout(self._build_toolbar())
-        self._headline = QLabel(self)
-        self._headline.setObjectName("headline")
-        self._headline.setWordWrap(True)
-        self._headline.setTextInteractionFlags(
-            Qt.TextInteractionFlag.TextSelectableByMouse
+        layout.setContentsMargins(20, 16, 20, 8)
+        layout.setSpacing(12)
+        self._target_card = self._build_target_card()
+        layout.addWidget(self._target_card)
+        self._summary = SummaryCard(central)
+        self._summary.refresh_button.clicked.connect(self.refresh)
+        self._summary.elevate_button.clicked.connect(self._restart_elevated)
+        self._summary.elevate_button.setEnabled(
+            self._services.relaunch_elevated is not None
         )
-        layout.addWidget(self._headline)
-        self._pages = QStackedWidget(self)
-        self._pages.addWidget(self._build_message_page(
-            "Drop files or folders here", "Or choose Add files or Add folder."
-        ))  # fmt: skip
+        layout.addWidget(self._summary)
+        self._toolbar = self._build_toolbar()
+        layout.addWidget(self._toolbar)
+        self._pages = QStackedWidget(central)
+        self._pages.addWidget(self._build_empty_page())
         self._pages.addWidget(self._build_scanning_page())
-        self._pages.addWidget(self._build_message_page(
-            "Nothing is holding this", "You can rename, move, or delete it now.",
-            QStyle.StandardPixmap.SP_DialogApplyButton,
-        ))  # fmt: skip
-        self._pages.addWidget(self._build_tree())
-        self._error_page = self._build_message_page(
-            "The scan failed", "", QStyle.StandardPixmap.SP_MessageBoxCritical
+        self._free_page = StatePage(
+            Glyph.UNLOCKED, "Free to rename, move, or delete", ""
         )
+        self._pages.addWidget(self._free_page)
+        self._pages.addWidget(self._build_tree())
+        self._error_page = StatePage(Glyph.ALERT, "The check failed", "")
+        retry = QPushButton("Try again", self._error_page)
+        retry.clicked.connect(self.refresh)
+        self._error_page.add_button(retry)
         self._pages.addWidget(self._error_page)
         layout.addWidget(self._pages, 1)
         self.setCentralWidget(central)
         self._build_actions()
         self.statusBar().setSizeGripEnabled(True)
 
-    def _build_banner(self) -> QFrame:
-        """Elevation notice, shown only when not running as administrator."""
-        banner = QFrame(self)
-        banner.setObjectName("elevationBanner")
-        banner.setFrameShape(QFrame.Shape.StyledPanel)
-        row = QHBoxLayout(banner)
-        row.setContentsMargins(10, 6, 10, 6)
-        text = QLabel(
-            "Processes started by other users or as administrator are hidden. "
-            "Restart as administrator to see them.",
-            banner,
+    def _build_target_card(self) -> Card:
+        """What is being checked, with the ways to change it."""
+        card = Card(self)
+        row = QHBoxLayout(card)
+        row.setContentsMargins(14, 10, 10, 10)
+        row.setSpacing(12)
+        self._target_icon = QLabel(card)
+        self._target_icon.setFixedSize(32, 32)
+        row.addWidget(self._target_icon)
+        text = QVBoxLayout()
+        text.setSpacing(0)
+        self._target_name = QLabel(card)
+        self._target_name.setObjectName("targetName")
+        self._target_path = QLabel(card)
+        self._target_path.setObjectName("targetPath")
+        self._target_path.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
         )
-        text.setWordWrap(True)
-        row.addWidget(text, 1)
-        self._elevate_button = QPushButton("Restart as administrator", banner)
-        self._elevate_button.setIcon(
-            self.style().standardIcon(QStyle.StandardPixmap.SP_VistaShield)
-        )
-        self._elevate_button.clicked.connect(self._restart_elevated)
-        self._elevate_button.setEnabled(self._services.relaunch_elevated is not None)
-        row.addWidget(self._elevate_button)
-        banner.setVisible(not self._services.elevated)
-        self._banner = banner
-        return banner
-
-    def _build_targets(self) -> QHBoxLayout:
-        """The list of targets and the buttons that add more."""
-        row = QHBoxLayout()
-        self._target_list = QListWidget(self)
-        self._target_list.setObjectName("targets")
-        self._target_list.setMaximumHeight(72)
-        self._target_list.setSelectionMode(
-            QAbstractItemView.SelectionMode.ExtendedSelection
-        )
-        self._target_list.setAccessibleName("Files and folders being checked")
-        row.addWidget(self._target_list, 1)
-        buttons = QVBoxLayout()
-        add_files = QPushButton("Add &files…", self)
-        add_files.clicked.connect(self._choose_files)
-        add_folder = QPushButton("Add f&older…", self)
-        add_folder.clicked.connect(self._choose_folder)
-        self._remove_button = QPushButton("Remo&ve", self)
+        text.addWidget(self._target_name)
+        text.addWidget(self._target_path)
+        row.addLayout(text, 1)
+        self._add_button = QToolButton(card)
+        self._add_button.setText("Add")
+        self._add_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self._add_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        add_menu = QMenu(self._add_button)
+        add_menu.addAction("Add &files…", self._choose_files)
+        add_menu.addAction("Add f&older…", self._choose_folder)
+        self._add_button.setMenu(add_menu)
+        row.addWidget(self._add_button)
+        self._remove_button = QPushButton("Clear", card)
         self._remove_button.setObjectName("removeTargets")
-        self._remove_button.clicked.connect(self._remove_selected_targets)
-        for button in (add_files, add_folder, self._remove_button):
-            buttons.addWidget(button)
-        buttons.addStretch(1)
-        row.addLayout(buttons)
-        return row
+        self._remove_button.setToolTip("Stop checking these items")
+        self._remove_button.clicked.connect(self._clear_targets)
+        row.addWidget(self._remove_button)
+        return card
 
-    def _build_toolbar(self) -> QHBoxLayout:
-        """Filter, refresh, and end buttons."""
-        row = QHBoxLayout()
-        self._filter = QLineEdit(self)
+    def _build_toolbar(self) -> QWidget:
+        """Filter and End process, shown with the results."""
+        bar = QWidget(self)
+        row = QHBoxLayout(bar)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(8)
+        self._filter = QLineEdit(bar)
         self._filter.setPlaceholderText("Filter by process, user, or path (Ctrl+F)")
         self._filter.setClearButtonEnabled(True)
         self._filter.textChanged.connect(self._apply_filter)
+        self._filter_icon = self._filter.addAction(
+            QIcon(), QLineEdit.ActionPosition.LeadingPosition
+        )
         row.addWidget(self._filter, 1)
-        self._refresh_button = QPushButton("&Refresh", self)
-        self._refresh_button.setToolTip("Scan again (F5)")
-        self._refresh_button.clicked.connect(self.refresh)
-        row.addWidget(self._refresh_button)
-        self._end_button = QPushButton("&End process", self)
+        self._end_button = QPushButton("&End process", bar)
+        self._end_button.setObjectName("danger")
         self._end_button.setToolTip("End the selected process (Delete)")
         self._end_button.setEnabled(False)
         self._end_button.clicked.connect(self._end_selected)
         row.addWidget(self._end_button)
-        return row
+        return bar
+
+    def _build_empty_page(self) -> StatePage:
+        """The first thing a user sees with nothing to check."""
+        page = StatePage(
+            Glyph.DROP,
+            "Drop files or folders here",
+            "Unlatch shows which processes hold them and lets you free them.",
+        )
+        files = QPushButton("Add files…", page)
+        files.setObjectName("primary")
+        files.clicked.connect(self._choose_files)
+        folder = QPushButton("Add folder…", page)
+        folder.clicked.connect(self._choose_folder)
+        page.add_button(files)
+        page.add_button(folder)
+        self._empty_page = page
+        return page
 
     def _build_scanning_page(self) -> QWidget:
-        """Busy indicator shown while a scan runs."""
+        """Busy indicator shown while a check runs."""
         page = QWidget(self)
         layout = QVBoxLayout(page)
         layout.addStretch(1)
-        label = QLabel("Looking for processes…", page)
+        label = QLabel("Checking open files and loaded modules…", page)
+        label.setObjectName("pageDetail")
         label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(label)
         bar = QProgressBar(page)
         bar.setRange(0, 0)
         bar.setTextVisible(False)
-        bar.setMaximumWidth(320)
+        bar.setFixedWidth(240)
         layout.addWidget(bar, 0, Qt.AlignmentFlag.AlignHCenter)
-        layout.addStretch(2)
-        return page
-
-    def _build_message_page(
-        self,
-        title: str,
-        detail: str,
-        icon: QStyle.StandardPixmap | None = None,
-    ) -> QWidget:
-        """A centered icon, title, and explanation."""
-        page = QWidget(self)
-        layout = QVBoxLayout(page)
-        layout.addStretch(1)
-        if icon is not None:
-            picture = QLabel(page)
-            picture.setPixmap(self.style().standardIcon(icon).pixmap(48, 48))
-            picture.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            layout.addWidget(picture)
-        heading = QLabel(title, page)
-        heading.setObjectName("pageTitle")
-        font = QFont(heading.font())
-        font.setPointSizeF(font.pointSizeF() * 1.4)
-        font.setBold(True)
-        heading.setFont(font)
-        heading.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(heading)
-        body = QLabel(detail, page)
-        body.setObjectName("pageDetail")
-        body.setWordWrap(True)
-        body.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(body)
         layout.addStretch(2)
         return page
 
@@ -322,10 +321,11 @@ class MainWindow(QMainWindow):
         """Results: one row per process, one child row per hold."""
         tree = QTreeWidget(self)
         tree.setObjectName("results")
-        tree.setColumnCount(4)
-        tree.setHeaderLabels(["Process", "PID", "User", "What it holds"])
-        tree.setAlternatingRowColors(True)
+        tree.setColumnCount(len(COLUMNS))
+        tree.setHeaderLabels(list(COLUMNS))
         tree.setUniformRowHeights(True)
+        tree.setIndentation(18)
+        tree.setIconSize(QSize(20, 20))
         tree.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         tree.customContextMenuRequested.connect(self._show_context_menu)
@@ -333,9 +333,9 @@ class MainWindow(QMainWindow):
         tree.setAccessibleName("Processes holding the files")
         header = tree.header()
         header.setStretchLastSection(True)
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft)
+        for column in range(len(COLUMNS) - 1):
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
         self._tree = tree
         return tree
 
@@ -359,19 +359,58 @@ class MainWindow(QMainWindow):
             action.triggered.connect(handler)
             self.addAction(action)
 
+    # Theme
+
+    def _apply_theme(self) -> None:
+        """Style the window and tint every icon for the current color scheme."""
+        palette = self._palette = Theme.current()
+        self.setStyleSheet(Theme.style_sheet(palette))
+        self._summary.retint(palette)
+        self._empty_page.retint(palette.accent)
+        self._free_page.retint(palette.success)
+        self._error_page.retint(palette.danger)
+        self._filter_icon.setIcon(Icons.icon(Glyph.SEARCH, palette.muted))
+        self._summary.refresh_button.setIcon(Icons.icon(Glyph.REFRESH, palette.text))
+        self._add_button.setIcon(Icons.icon(Glyph.ADD, palette.text))
+        self._end_button.setIcon(QIcon())
+        for page in self.findChildren(GlyphLabel):
+            page.update()
+
+    def _on_color_scheme_changed(self, scheme: Qt.ColorScheme) -> None:
+        """Restyle for the new Windows color scheme."""
+        del scheme
+        self._apply_theme()
+
+    @override
+    def changeEvent(self, event: QEvent) -> None:
+        """Follow Windows when the app color scheme changes."""
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.ThemeChange and Theme.current() != self._palette:
+            self._apply_theme()
+
     # Scan results
+
+    def _show_empty(self) -> None:
+        """Nothing to check: only the invitation is visible."""
+        self._pages.setCurrentIndex(Page.EMPTY)
+        self._target_card.setVisible(False)
+        self._summary.setVisible(False)
+        self._toolbar.setVisible(False)
 
     def _on_scan_started(self) -> None:
         """Show progress unless results are already on screen."""
-        self._refresh_button.setEnabled(False)
+        self._summary.refresh_button.setEnabled(False)
+        self._summary.setVisible(True)
         if self._pages.currentIndex() != Page.RESULTS:
             self._pages.setCurrentIndex(Page.SCANNING)
-        self.statusBar().showMessage("Scanning…")
+            self._toolbar.setVisible(False)
+            self._summary.show_status(Glyph.REFRESH, "Checking…", "", self._palette)
+        self._summary.banner.setVisible(not self._services.elevated)
 
     def _show_report(self, report: ScanReport) -> None:
-        """Populate the tree, or the free page, from a report."""
+        """Populate the summary and the list, or show the free state."""
         self._report = report
-        self._refresh_button.setEnabled(True)
+        self._summary.refresh_button.setEnabled(True)
         selected = self._selected_pid()
         self._tree.clear()
         for process in report.processes:
@@ -380,22 +419,39 @@ class MainWindow(QMainWindow):
         self._restore_selection(selected)
         self._apply_filter(self._filter.text())
         self._pages.setCurrentIndex(Page.FREE if report.is_free else Page.RESULTS)
-        self._headline.setText(ReportFormatter.headline(report))
+        self._toolbar.setVisible(not report.is_free)
+        glyph = Glyph.UNLOCKED if report.is_free else Glyph.LOCKED
+        self._summary.show_status(
+            glyph,
+            ReportFormatter.headline(report, short=True),
+            self._detail_text(report),
+            self._palette,
+        )
+        self._summary.banner.setVisible(not report.elevated)
+        hidden = ReportFormatter.visibility_note(report) is not None
+        self._free_page.detail.setText(
+            "No process this window can see has it open. Hidden processes "
+            "could still hold it."
+            if hidden
+            else "No running process has it open."
+        )
         notice = self._take_notice()
-        status = self._status_text(report)
-        self.statusBar().showMessage(f"{status} · {notice}" if notice else status)
+        if notice:
+            self.statusBar().showMessage(notice, 10_000)
+        else:
+            self.statusBar().clearMessage()
         self._update_buttons()
         self.report_shown.emit(report)
 
     def _show_error(self, message: str) -> None:
         """Show the error page."""
-        self._refresh_button.setEnabled(True)
-        detail = self._error_page.findChild(QLabel, "pageDetail")
-        if isinstance(detail, QLabel):
-            detail.setText(message)
+        self._summary.refresh_button.setEnabled(True)
+        self._error_page.detail.setText(message)
         self._pages.setCurrentIndex(Page.ERROR)
-        self._headline.clear()
-        self.statusBar().showMessage("Scan failed")
+        self._toolbar.setVisible(False)
+        # The error page carries the message; a second copy above it is noise
+        self._summary.show_status(Glyph.ALERT, "The check failed", "", self._palette)
+        self._summary.setVisible(False)
 
     def _take_notice(self) -> str:
         """Return and clear the pending notice about rejected paths."""
@@ -406,7 +462,7 @@ class MainWindow(QMainWindow):
         """Build a process row with one child per hold."""
         identity = process.identity
         count = len(process.holds)
-        summary = process.holds[0].path if count == 1 else f"{count} items"
+        summary = f"{count} hold{'s' if count != 1 else ''}"
         item = QTreeWidgetItem(
             [identity.name, str(identity.pid), identity.user or "", summary]
         )
@@ -420,9 +476,14 @@ class MainWindow(QMainWindow):
             child = QTreeWidgetItem([hold.kind.label, "", "", hold.path])
             child.setData(0, PROCESS_ROLE, process)
             child.setData(0, HOLD_ROLE, hold)
+            child.setForeground(0, self._muted_brush())
             child.setToolTip(3, hold.path)
             item.addChild(child)
         return item
+
+    def _muted_brush(self) -> QColor:
+        """The secondary text color."""
+        return QColor(self._palette.muted)
 
     def _process_icon(self, exe: str | None) -> QIcon:
         """The program's own icon, or a generic one."""
@@ -433,16 +494,17 @@ class MainWindow(QMainWindow):
         return self._icons.icon(QFileIconProvider.IconType.File)
 
     @staticmethod
-    def _status_text(report: ScanReport) -> str:
-        """Counts, timing, and visibility for the status bar."""
+    def _detail_text(report: ScanReport) -> str:
+        """Counts and timing, then what could not be checked."""
         processes = len(report.processes)
-        parts = [
-            f"{processes} process{'es' if processes != 1 else ''}",
-            f"{report.hold_count} hold{'s' if report.hold_count != 1 else ''}",
-            f"scanned in {report.duration:.2f} s",
-        ]
-        note = ReportFormatter.visibility_note(report)
-        if note is not None:
+        parts = []
+        if processes:
+            parts.append(f"{processes} process{'es' if processes != 1 else ''}")
+            parts.append(
+                f"{report.hold_count} hold{'s' if report.hold_count != 1 else ''}"
+            )
+        parts.append(f"checked in {report.duration:.2f} s")
+        if ReportFormatter.visibility_note(report) is not None:
             parts.append(f"{report.inaccessible} hidden")
         parts.extend(report.warnings)
         return " · ".join(parts)
@@ -490,7 +552,7 @@ class MainWindow(QMainWindow):
                 continue
             children = (item.child(row) for row in range(item.childCount()))
             haystack = " ".join(
-                [item.text(column) for column in range(4)]
+                [item.text(column) for column in range(len(COLUMNS))]
                 + [child.text(3) for child in children if child is not None]
             ).casefold()
             item.setHidden(bool(needle) and needle not in haystack)
@@ -498,31 +560,51 @@ class MainWindow(QMainWindow):
     def _update_buttons(self) -> None:
         """Enable End process only when a process is selected."""
         self._end_button.setEnabled(self.selected_process() is not None)
-        self._remove_button.setEnabled(bool(self._specs))
 
     # Targets
 
     def _refresh_targets(self) -> None:
-        """Show the targets in the list and the title."""
-        self._target_list.clear()
-        for spec in self._specs:
-            kind = QFileIconProvider.IconType.Folder if spec.target.is_dir else None
-            icon = (
-                self._icons.icon(kind)
-                if kind is not None
-                else self._icons.icon(QFileInfo(spec.target.path))
-            )
-            QListWidgetItem(icon, spec.target.path, self._target_list)
+        """Show the targets in the target card and the title."""
         self._update_title()
-        self._update_buttons()
+        if not self._specs:
+            return
+        self._target_card.setVisible(True)
+        first = self._specs[0].target
+        ratio = self.devicePixelRatioF() or 1.0
+        if len(self._specs) > 1:
+            pixmap = Icons.pixmap(Glyph.FILES, self._palette.muted, 32, ratio)
+        else:
+            icon = (
+                self._icons.icon(QFileIconProvider.IconType.Folder)
+                if first.is_dir
+                else self._icons.icon(QFileInfo(first.path))
+            )
+            pixmap = icon.pixmap(QSize(32, 32), ratio)
+        self._target_icon.setPixmap(pixmap)
+        names = [self._leaf(spec.target.path) for spec in self._specs]
+        if len(self._specs) == 1:
+            self._target_name.setText(names[0])
+            parent = first.path[: len(first.path) - len(names[0])].rstrip("\\")
+            self._target_path.setText(parent if names[0] != first.path else "Drive")
+        else:
+            self._target_name.setText(f"{len(self._specs)} items")
+            shown = ", ".join(names[:NAMES_SHOWN])
+            hidden = len(names) - NAMES_SHOWN
+            more = f", and {hidden} more" if hidden > 0 else ""
+            self._target_path.setText(shown + more)
+        self._target_path.setToolTip("\n".join(self.targets))
+
+    @staticmethod
+    def _leaf(path: str) -> str:
+        """The last component of a path (the whole path for a drive root)."""
+        return ReportFormatter.leaf_name(path)
 
     def _update_title(self) -> None:
         """Window title names the target."""
         if not self._specs:
             self.setWindowTitle(APP_NAME)
             return
-        first = self._specs[0].target.path
-        name = first.rstrip("\\").rsplit("\\", 1)[-1] or first
+        name = self._leaf(self._specs[0].target.path)
         more = f" and {len(self._specs) - 1} more" if len(self._specs) > 1 else ""
         self.setWindowTitle(f"{name}{more} - {APP_NAME}")
 
@@ -538,14 +620,9 @@ class MainWindow(QMainWindow):
         if path:
             self.add_paths([path])
 
-    def _remove_selected_targets(self) -> None:
-        """Drop the selected targets (all of them when none is selected)."""
-        rows = sorted(
-            {index.row() for index in self._target_list.selectedIndexes()},
-            reverse=True,
-        ) or list(range(len(self._specs) - 1, -1, -1))
-        for row in rows:
-            del self._specs[row]
+    def _clear_targets(self) -> None:
+        """Stop checking every target."""
+        self._specs.clear()
         self._refresh_targets()
         self.refresh()
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol, TextIO
@@ -64,6 +65,12 @@ class CommandRunner:
         self._services = services
         self._out = out
         self._prompt = prompt
+        # Emphasis only on an interactive terminal, honoring NO_COLOR
+        self._color = (
+            out.isatty()
+            and "NO_COLOR" not in os.environ
+            and os.environ.get("TERM") != "dumb"
+        )
 
     def run(self, settings: Settings) -> int:
         """Dispatch to the handler for the command."""
@@ -82,8 +89,10 @@ class CommandRunner:
     def _scan(self, settings: Settings) -> int:
         """Print the report."""
         report = self._report(self._services.engine(), settings.paths)
-        formatter = ReportFormatter.json if settings.as_json else ReportFormatter.text
-        self._out.write(formatter(report))
+        if settings.as_json:
+            self._out.write(ReportFormatter.json(report))
+        else:
+            self._out.write(ReportFormatter.text(report, color=self._color))
         return EXIT_OK
 
     def _check(self, settings: Settings) -> int:
@@ -99,9 +108,9 @@ class CommandRunner:
         killing = settings.command is Command.KILL
         candidates = [p for p in report.processes if killing or p.handle_holds]
         if not candidates:
-            self._out.write(ReportFormatter.text(report))
+            self._out.write(ReportFormatter.text(report, color=self._color))
             return EXIT_OK if report.is_free else EXIT_ERROR
-        self._out.write(ReportFormatter.text(report))
+        self._out.write(ReportFormatter.text(report, color=self._color))
         noun = "process" if len(candidates) == 1 else "processes"
         pronoun = "it" if len(candidates) == 1 else "them"
         question = (

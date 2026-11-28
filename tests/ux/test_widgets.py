@@ -7,7 +7,13 @@ from collections.abc import Sequence
 
 import pytest
 from PySide6.QtCore import Qt, QTimer, QUrl
-from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QWidget,
+)
 from pytestqt.qtbot import QtBot
 
 from tests.builders import FILE, report
@@ -177,7 +183,7 @@ class TestWindowPaths:
         win.add_paths([FILE])
         qtbot.waitUntil(lambda: win.current_page() == Page.ERROR, timeout=5_000)
 
-        assert win.statusBar().currentMessage() == "Scan failed"
+        assert win.status_glyph is None, "the error page alone explains the failure"
 
     def test_remove_all_targets_returns_to_empty(
         self, qtbot: QtBot, window: MainWindow
@@ -192,7 +198,9 @@ class TestWindowPaths:
 
         assert window.targets == ()
         assert window.current_page() == Page.EMPTY
-        assert window.headline == ""
+        headline = window.findChild(QLabel, "headline")
+        assert headline is not None
+        assert headline.isVisible() is False, "no answer is shown without targets"
 
     def test_open_location_opens_containing_folder(
         self, qtbot: QtBot, window: MainWindow, opened: list[QUrl]

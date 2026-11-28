@@ -22,6 +22,8 @@ from unlatch.core.actions import LockActions
 from unlatch.core.finder import LockFinder, SourceResult
 from unlatch.core.matching import TargetMatcher, TargetSpec, WindowsPath
 from unlatch.exceptions import PlatformError, TargetError
+from unlatch.gui.icons import Glyph
+from unlatch.gui.theme import DARK, LIGHT
 from unlatch.gui.window import MainWindow, Page, WindowServices
 from unlatch.models import ScanReport
 
@@ -84,7 +86,8 @@ class Machine:
         # Qt spells a Windows file URL as /C:/... on other platforms
         bare = path.lstrip("/")
         text = bare if WindowsPath.is_absolute(bare) else "C:\\" + bare
-        return TargetSpec.of(text, is_dir=not text.lower().endswith((".docx", ".dll")))
+        leaf = text.rstrip("\\").rsplit("\\", 1)[-1]
+        return TargetSpec.of(text, is_dir="." not in leaf)
 
     def relaunch(self, paths: Sequence[str]) -> None:
         """Record or refuse an elevated relaunch."""
@@ -205,9 +208,9 @@ class TestJourneys:
         snapshot(window, "free")
 
         assert window.current_page() == Page.FREE
-        assert page_title(window) == "Nothing is holding this"
-        assert window.headline == r"Nothing is holding C:\free\notes.docx."
-        assert window.statusBar().currentMessage().startswith("0 processes · 0 holds")
+        assert page_title(window) == "Free to rename, move, or delete"
+        assert window.headline == "Nothing is holding notes.docx."
+        assert window.summary_detail.startswith("checked in")
 
     def test_results_list_programs_and_holds(
         self, qtbot: QtBot, window: MainWindow, snapshot: Snapshot
@@ -223,7 +226,7 @@ class TestJourneys:
             kinds = [child.text(0) for child in children if child is not None]
             rows.append((item.text(0), item.text(1), item.text(2), kinds))
 
-        assert window.headline == f"{FILE} is held by 2 processes."
+        assert window.headline == "report.docx is held by 2 processes."
         assert rows == [
             ("explorer.exe", "200", r"PC\me", ["Loaded module"]),
             ("WINWORD.EXE", "100", r"PC\me", ["Open handle"]),
@@ -256,7 +259,7 @@ class TestJourneys:
             qtbot.keyClick(window, Qt.Key.Key_Delete)
 
         assert machine.processes.terminated == [100]
-        assert window.headline == f"{FILE} is held by 1 process."
+        assert window.headline == "report.docx is held by 1 process."
 
     def test_refused_action_explains_and_refreshes(
         self, qtbot: QtBot, window: MainWindow, machine: Machine
@@ -293,7 +296,7 @@ class TestJourneys:
         assert elevated_banner is not None
         assert banner.isVisible() is True
         assert elevated_banner.isVisible() is False
-        assert "3 hidden" in standard.statusBar().currentMessage()
+        assert "3 hidden" in standard.summary_detail
 
     def test_restart_elevated_keeps_targets(
         self, qtbot: QtBot, window: MainWindow, machine: Machine
@@ -352,7 +355,7 @@ class TestJourneys:
         text_after_escape = getattr(focused, "text", lambda: None)()
         qtbot.keyClick(window, Qt.Key.Key_Escape)
 
-        assert window.headline == f"{FILE} is held by 1 process."
+        assert window.headline == "report.docx is held by 1 process."
         assert focused is not None
         assert focused.objectName() != "results"
         assert filtered_hidden is True
@@ -465,3 +468,86 @@ class TestJourneys:
 
         assert single == "report.docx - Unlatch"
         assert window.windowTitle() == "report.docx and 2 more - Unlatch"
+
+
+class TestVisualJourneys:
+    """Promises about the look of the window."""
+
+    def test_answer_icon_matches_the_outcome(
+        self, qtbot: QtBot, window: MainWindow
+    ) -> None:
+        """UX-17: a held target shows a closed lock; a free one an open lock."""
+        before = window.status_glyph
+        open_on(qtbot, window, FILE)
+        held = window.status_glyph
+        open_on(qtbot, window, r"C:\free\notes.docx")
+        window.tree.clearSelection()
+
+        assert before is None, "no answer is shown before anything is checked"
+        assert held is Glyph.LOCKED
+
+    def test_free_target_shows_open_lock(
+        self, qtbot: QtBot, window: MainWindow
+    ) -> None:
+        """UX-17: a free target shows the open lock."""
+        open_on(qtbot, window, r"C:\free\notes.docx")
+
+        assert window.status_glyph is Glyph.UNLOCKED
+
+    def test_empty_window_offers_add_buttons(self, window: MainWindow) -> None:
+        """UX-18: the empty state offers both ways to add, and nothing else."""
+        buttons = [
+            button.text()
+            for button in window.findChildren(QPushButton)
+            if button.isVisible()
+        ]
+
+        assert buttons == ["Add files…", "Add folder…"]
+
+    def test_follows_windows_color_scheme(
+        self, qtbot: QtBot, window: MainWindow
+    ) -> None:
+        """UX-19: the window restyles itself when Windows switches light or dark."""
+        hints = QGuiApplication.styleHints()
+        original = hints.colorScheme()
+        try:
+            hints.setColorScheme(Qt.ColorScheme.Dark)
+            if hints.colorScheme() != Qt.ColorScheme.Dark:
+                pytest.skip("this Qt platform cannot override the color scheme")
+            qtbot.waitUntil(lambda: DARK.window in window.styleSheet(), timeout=2_000)
+            hints.setColorScheme(Qt.ColorScheme.Light)
+            qtbot.waitUntil(lambda: LIGHT.window in window.styleSheet(), timeout=2_000)
+        finally:
+            hints.setColorScheme(original)
+
+    def test_failed_check_offers_retry(self, qtbot: QtBot, machine: Machine) -> None:
+        """UX-20: a failed check explains itself and Try again checks again."""
+        calls: list[int] = []
+
+        def scan(specs: Sequence[TargetSpec]) -> ScanReport:
+            calls.append(len(specs))
+            if len(calls) == 1:
+                raise PlatformError("the handle table could not be read")
+            return machine.scan(specs)
+
+        services = machine.services()
+        window = MainWindow(
+            WindowServices(
+                scan=scan,
+                actions=services.actions,
+                resolve=services.resolve,
+                elevated=services.elevated,
+            )
+        )
+        qtbot.addWidget(window)
+        window.show()
+        window.add_paths([FILE])
+        qtbot.waitUntil(lambda: window.current_page() == Page.ERROR, timeout=5_000)
+        retry = next(
+            b for b in window.findChildren(QPushButton) if b.text() == "Try again"
+        )
+
+        with qtbot.waitSignal(window.report_shown, timeout=SCAN_MS):
+            qtbot.mouseClick(retry, Qt.MouseButton.LeftButton)
+
+        assert window.headline == "report.docx is held by 2 processes."

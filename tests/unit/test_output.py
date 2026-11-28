@@ -132,3 +132,45 @@ class TestActionText:
     def test_empty_summary_is_empty_text(self) -> None:
         """Nothing attempted prints nothing."""
         assert ReportFormatter.action_text("Ended", ActionSummary()) == ""
+
+
+class TestColorText:
+    """Tests for terminal emphasis in the text report."""
+
+    def test_held_headline_is_bold_yellow_and_notes_dim(self) -> None:
+        """Color marks the headline by outcome and dims labels and notes."""
+        result = ReportFormatter.text(report([holding()], inaccessible=1), color=True)
+
+        lines = result.splitlines()
+        assert lines[0] == f"\x1b[1m\x1b[33m{FILE} is held by 1 process.\x1b[0m\x1b[0m"
+        assert lines[2] == "\x1b[1mapp.exe (PID 100, PC\\me)\x1b[0m"
+        assert lines[3] == f"  \x1b[2mOpen handle\x1b[0m  {FILE}"
+        assert lines[-1].startswith("\x1b[2m1 process could not")
+
+    def test_free_headline_is_green(self) -> None:
+        """A free target's headline uses the success color."""
+        result = ReportFormatter.text(report(elevated=True), color=True)
+
+        assert result.startswith("\x1b[1m\x1b[32mNothing is holding")
+
+    def test_plain_text_has_no_escapes(self) -> None:
+        """Without color, the report contains no escape sequences."""
+        assert "\x1b" not in ReportFormatter.text(report([holding()], inaccessible=1))
+
+
+class TestShortHeadline:
+    """Tests for the window's short headline."""
+
+    def test_short_uses_last_name(self) -> None:
+        """The short form names only the file or folder."""
+        assert ReportFormatter.headline(report([holding()]), short=True) == (
+            "report.docx is held by 1 process."
+        )
+
+    def test_short_drive_root_keeps_drive(self) -> None:
+        """A drive root has no last name, so the drive is used."""
+        result = ReportFormatter.headline(
+            report(targets=[Target("C:\\", is_dir=True)]), short=True
+        )
+
+        assert result == r"Nothing is holding C:\."

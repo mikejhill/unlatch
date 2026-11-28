@@ -41,14 +41,24 @@ jobs:
       # Pull requests opened with GITHUB_TOKEN start no workflows, so the
       # release pull request would never get its required checks. Run CI and
       # CodeQL on its branch; their results attach to its head commit.
+      # A push that changes nothing releasable leaves the release pull request
+      # on an older main, where its checks may predate a fix. Bring it up to
+      # date with main first, then check its newest head.
       - name: Run required checks on the release pull request
-        if: steps.release.outputs.prs_created == 'true' || steps.release.outputs.pr != ''
+        if: steps.release.outputs.release_created != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_JSON: ${{ steps.release.outputs.pr }}
         run: |
-          branch=$(jq -r '.headBranchName' <<< "$PR_JSON")
-          if [ -z "$branch" ] || [ "$branch" = "null" ]; then exit 0; fi
+          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --label "autorelease: pending" \
+            --json number,headRefName --jq '.[0]')
+          if [ -z "$pr" ]; then exit 0; fi
+          number=$(jq -r '.number' <<< "$pr")
+          branch=$(jq -r '.headRefName' <<< "$pr")
+          behind=$(gh api "repos/$GITHUB_REPOSITORY/compare/$branch...$GITHUB_SHA" --jq '.ahead_by')
+          if [ "$behind" != "0" ]; then
+            gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$number/update-branch" --silent
+            sleep 10
+          fi
           gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
           gh workflow run codeql.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
 

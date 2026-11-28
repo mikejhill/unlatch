@@ -43,3 +43,14 @@ These steps need the PyPI account owner; the workflows cannot do them.
    next release.
 
 Until then, releases are published on GitHub only.
+
+## Recovering a Release
+
+If a release was tagged but its build failed, fix the cause on `main`, then
+rebuild and attach the files for the existing tag:
+
+```powershell
+gh workflow run release.yml -f tag=v0.1.0
+```
+
+This never creates a tag or a release; version tags are immutable.

@@ -26,7 +26,8 @@ advanced step, close just the handle that blocks you.
 
 - **Finds every kind of hold**: open file and folder handles, working
   directories, loaded DLLs, and program files, for a file, a folder and
-  everything inside it, or several items at once.
+  everything inside it, or several items at once. Works on local drives,
+  volumes mounted in folders, network shares, and WSL paths.
 - **Explorer integration**: a per-user **What's holding this?** entry for
   files, folders, folder backgrounds, and drives. Selecting several items opens
   one window.

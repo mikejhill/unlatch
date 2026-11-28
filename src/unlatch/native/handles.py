@@ -11,18 +11,21 @@ from collections import defaultdict
 from ctypes import wintypes
 from dataclasses import dataclass
 
+from unlatch.core.devices import DevicePathMap
 from unlatch.core.finder import SourceResult
 from unlatch.core.handle_table import HandleEntry, HandleTable
 from unlatch.core.matching import TargetMatcher, WindowsPath
 from unlatch.core.watchdog import StallGuard
 from unlatch.exceptions import ActionError, PlatformError
 from unlatch.models import Hold, HoldKind
+from unlatch.native.devices import DeviceMounts
 from unlatch.native.win32 import (
     DUPLICATE_CLOSE_SOURCE,
     DUPLICATE_SAME_ACCESS,
     FILE_NAME_NORMALIZED,
     FILE_TYPE_DISK,
     MAX_LONG_PATH,
+    OBJECT_NAME_INFORMATION,
     POINTER_SIZE,
     PROCESS_DUP_HANDLE,
     STATUS_INFO_LENGTH_MISMATCH,
@@ -42,15 +45,19 @@ _UNOPENABLE_PIDS = frozenset({0, 4})  # Idle and System
 
 
 class HandleNames:
-    """Resolve the path a handle in another process refers to."""
+    """Resolve the path a handle in another process refers to.
 
-    def __init__(self) -> None:
+    The fast path reads the kernel object name (``NtQueryObject``) and
+    translates its device prefix with a :class:`DevicePathMap`; this also names
+    files on volumes mounted in folders. ``GetFinalPathNameByHandleW`` is the
+    fallback for unknown devices and for names that may hold 8.3 short
+    components, which only it expands.
+    """
+
+    def __init__(self, devices: DevicePathMap | None = None) -> None:
         self._local = ThreadBuffer()
         self._current = Win32.GetCurrentProcess()
-
-    def _buffer(self) -> ctypes.Array[ctypes.c_wchar]:
-        """Per-thread buffer: an abandoned worker may still write to its own."""
-        return self._local.buffer
+        self._devices = devices
 
     def resolve_in(self, process: int, handle: int) -> str | None:
         """Duplicate ``handle`` out of an open process and return its disk path."""
@@ -69,16 +76,55 @@ class HandleNames:
             # Only disk files: asking a pipe for its name can block forever
             if Win32.GetFileType(owned.value) != FILE_TYPE_DISK:
                 return None
-            buffer = self._buffer()
-            length = Win32.GetFinalPathNameByHandleW(
-                owned.value,
-                buffer,
-                MAX_LONG_PATH,
-                FILE_NAME_NORMALIZED | VOLUME_NAME_DOS,
-            )
-            if not 0 < length < MAX_LONG_PATH:
-                return None
-            return WindowsPath.display(buffer.value[:length])
+            fast = self._mapped_name(owned.value)
+            if fast is not None:
+                return fast
+            return self._final_name(owned.value)
+
+    def _mapped_name(self, handle: int) -> str | None:
+        """Kernel object name translated through the device map, if usable."""
+        if self._devices is None:
+            return None
+        name = self._object_name(handle)
+        if name is None:
+            return None
+        path = self._devices.to_dos(name)
+        if path is None or "~" in path:
+            return None
+        return WindowsPath.display(path)
+
+    def _object_name(self, handle: int) -> str | None:
+        r"""The kernel name of the object, such as ``\Device\HarddiskVolume3\x``."""
+        buffer = self._local.object_buffer
+        needed = wintypes.ULONG()
+        status = Win32.NtQueryObject(
+            handle,
+            OBJECT_NAME_INFORMATION,
+            buffer,
+            ctypes.sizeof(buffer),
+            ctypes.byref(needed),
+        )
+        if status != STATUS_SUCCESS:
+            return None
+        # UNICODE_STRING: USHORT Length (bytes), USHORT MaximumLength, PWSTR Buffer
+        length = ctypes.c_ushort.from_buffer(buffer, 0).value
+        address = ctypes.c_void_p.from_buffer(buffer, POINTER_SIZE).value
+        if not length or address is None or address == 0:
+            return None
+        return ctypes.wstring_at(address, length // 2)
+
+    def _final_name(self, handle: int) -> str | None:
+        """The normalized DOS path from the file system."""
+        buffer = self._local.buffer
+        length = Win32.GetFinalPathNameByHandleW(
+            handle,
+            buffer,
+            MAX_LONG_PATH,
+            FILE_NAME_NORMALIZED | VOLUME_NAME_DOS,
+        )
+        if not 0 < length < MAX_LONG_PATH:
+            return None
+        return WindowsPath.display(buffer.value[:length])
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,9 +141,12 @@ class SystemHandleSource:
     name = "handles"
 
     def __init__(self, guard: StallGuard | None = None) -> None:
-        self._guard = guard or StallGuard(stall_timeout=0.3)
+        self._guard = guard or StallGuard(stall_timeout=0.2)
         self._table = HandleTable(POINTER_SIZE)
         self._buffer_size = _INITIAL_BUFFER
+        # Kernel objects whose name lookup stalled: later scans skip them
+        # instead of waiting out the timeout again
+        self._stalled: set[int] = set()
 
     def collect(self, matcher: TargetMatcher, exclude: frozenset[int]) -> SourceResult:
         """Return every open handle on the targets."""
@@ -109,8 +158,8 @@ class SystemHandleSource:
                 by_pid[entry.pid].append(entry)
         processes: list[OwnedHandle] = []
         try:
-            work, shared = self._plan(by_pid, processes, result)
-            self._resolve(work, shared, matcher, result)
+            work, shared, skipped = self._plan(by_pid, processes, result)
+            self._resolve(work, shared, matcher, result, skipped)
         finally:
             for process in processes:
                 process.close()
@@ -121,10 +170,11 @@ class SystemHandleSource:
         by_pid: dict[int, list[HandleEntry]],
         processes: list[OwnedHandle],
         result: SourceResult,
-    ) -> tuple[list[_Work], dict[int, list[HandleEntry]]]:
+    ) -> tuple[list[_Work], dict[int, list[HandleEntry]], int]:
         """Open each process once; resolve each kernel object only once."""
         work: list[_Work] = []
         shared: dict[int, list[HandleEntry]] = defaultdict(list)
+        skipped = 0
         for pid, entries in by_pid.items():
             process = OwnedHandle.open_process(pid, PROCESS_DUP_HANDLE)
             if not process:
@@ -134,13 +184,16 @@ class SystemHandleSource:
             processes.append(process)
             for entry in entries:
                 address = entry.object_address
+                if address in self._stalled:
+                    skipped += 1
+                    continue
                 if address and address in shared:
                     shared[address].append(entry)
                     continue
                 if address:
                     shared[address].append(entry)
                 work.append(_Work(process.value, entry))
-        return work, shared
+        return work, shared, skipped
 
     def _resolve(
         self,
@@ -148,14 +201,20 @@ class SystemHandleSource:
         shared: dict[int, list[HandleEntry]],
         matcher: TargetMatcher,
         result: SourceResult,
+        skipped: int,
     ) -> None:
         """Resolve names under the stall guard and record matching holds."""
-        names = HandleNames()
+        names = HandleNames(DeviceMounts.current_map())
         outcome = self._guard.run(
             work, lambda item: names.resolve_in(item.process, item.entry.handle)
         )
-        if outcome.stalled:
-            count = len(outcome.stalled)
+        self._stalled.update(
+            item.entry.object_address
+            for item in outcome.stalled
+            if item.entry.object_address
+        )
+        count = len(outcome.stalled) + skipped
+        if count:
             result.warnings.append(
                 f"{count} handle{' did' if count == 1 else 's did'} not respond "
                 "and could not be checked."
@@ -207,7 +266,7 @@ class NativeHandleControl:
         with OwnedHandle.open_process(pid, PROCESS_DUP_HANDLE) as process:
             if not process:
                 return None
-            names = HandleNames()
+            names = HandleNames(DeviceMounts.current_map())
             outcome = self._guard.run(
                 [handle], lambda value: names.resolve_in(process.value, value)
             )

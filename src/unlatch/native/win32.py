@@ -37,6 +37,8 @@ MAX_LONG_PATH = 32_768
 
 # NtQuerySystemInformation
 SYSTEM_EXTENDED_HANDLE_INFORMATION = 0x40
+OBJECT_NAME_INFORMATION = 0x1
+INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
 STATUS_SUCCESS = 0x0
 STATUS_INFO_LENGTH_MISMATCH = 0xC0000004
 
@@ -151,6 +153,42 @@ class Win32:
     AllowSetForegroundWindow.argtypes = (wintypes.DWORD,)
     AllowSetForegroundWindow.restype = wintypes.BOOL
 
+    # Object names and volumes
+    NtQueryObject = ntdll.NtQueryObject
+    NtQueryObject.argtypes = (
+        wintypes.HANDLE,
+        wintypes.ULONG,
+        ctypes.c_void_p,
+        wintypes.ULONG,
+        ctypes.POINTER(wintypes.ULONG),
+    )
+    NtQueryObject.restype = wintypes.ULONG
+
+    QueryDosDeviceW = kernel32.QueryDosDeviceW
+    QueryDosDeviceW.argtypes = (wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD)
+    QueryDosDeviceW.restype = wintypes.DWORD
+
+    FindFirstVolumeW = kernel32.FindFirstVolumeW
+    FindFirstVolumeW.argtypes = (wintypes.LPWSTR, wintypes.DWORD)
+    FindFirstVolumeW.restype = wintypes.HANDLE
+
+    FindNextVolumeW = kernel32.FindNextVolumeW
+    FindNextVolumeW.argtypes = (wintypes.HANDLE, wintypes.LPWSTR, wintypes.DWORD)
+    FindNextVolumeW.restype = wintypes.BOOL
+
+    FindVolumeClose = kernel32.FindVolumeClose
+    FindVolumeClose.argtypes = (wintypes.HANDLE,)
+    FindVolumeClose.restype = wintypes.BOOL
+
+    GetVolumePathNamesForVolumeNameW = kernel32.GetVolumePathNamesForVolumeNameW
+    GetVolumePathNamesForVolumeNameW.argtypes = (
+        wintypes.LPCWSTR,
+        wintypes.LPWSTR,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+    )
+    GetVolumePathNamesForVolumeNameW.restype = wintypes.BOOL
+
     @staticmethod
     def last_error(context: str) -> PlatformError:
         """Build a PlatformError from the thread's last Windows error."""
@@ -159,10 +197,12 @@ class Win32:
 
 
 class ThreadBuffer(threading.local):
-    """A long-path buffer that each thread gets its own copy of."""
+    """Long-path buffers that each thread gets its own copy of."""
 
     def __init__(self) -> None:
         self.buffer = ctypes.create_unicode_buffer(MAX_LONG_PATH)
+        # OBJECT_NAME_INFORMATION: a UNICODE_STRING header plus up to 32 K chars
+        self.object_buffer = ctypes.create_string_buffer(2 * MAX_LONG_PATH + 64)
 
 
 class OwnedHandle:

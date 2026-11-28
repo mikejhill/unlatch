@@ -28,15 +28,17 @@ behavior.
 | UX-19 | The window follows Windows' light or dark app mode, including when it changes while open. | `test_follows_windows_color_scheme` |
 | UX-20 | A failed check explains why and offers Try again, without repeating the message. | `test_failed_check_offers_retry` |
 | UX-21 | Add is a split button: the main part opens one picker for files or a folder (Add this folder); a separate chevron (or Alt+Down) offers Add files or Add folder. A divider marks the two click targets. | `test_main_part_adds_files_or_a_folder`, `test_chevron_opens_menu_of_add_choices`, `test_parts_are_separate_click_targets` |
-| UX-22 | A selected row is one continuous band across every column and the branch area, never a separate bubble per cell. | `test_selection_is_one_band` |
-| UX-23 | End process names what it will end: the process that holds the selected item (for example "End WINWORD.EXE"), never a process named after the file. | `test_end_button_names_the_holding_process` |
+| UX-22 | A selected or hovered row is one continuous band across every column and the branch area, and its expand chevron stays visible. | `test_selection_is_one_band` |
+| UX-23 | End process keeps one name; when a hold is selected, its process row is lightly highlighted so it is clear which process End acts on. | `test_holding_process_is_highlighted_with_its_holds` |
 | UX-24 | Several processes can be selected (Ctrl or Shift) and ended together after one confirmation that lists them. | `test_ends_several_selected_processes` |
 | UX-25 | Expand all and Collapse all are one click away (and Ctrl+Plus, Ctrl+Minus). | `test_expand_and_collapse_all` |
-| UX-26 | Any single value can be copied from the context menu ("Copy path", "Copy PID"), and copying a process with all its holds says so ("Copy WINWORD.EXE with all 3 holds"). | `test_copy_one_value_or_a_whole_process` |
+| UX-26 | Copy cell copies the value under the pointer; copying a process with all its holds says so ("Copy WINWORD.EXE with all 3 holds"). | `test_copy_one_value_or_a_whole_process` |
 | UX-27 | Each checked item has its own remove button; Clear removes them all. | `test_remove_one_target` |
 | UX-28 | Dragging over the window shows what a drop will add ("Add 2 files and 1 folder") before release. | `test_drop_overlay_says_what_will_happen` |
 | UX-29 | Unlatch has its own taskbar group and icon, separate from other Python apps. | `test_taskbar_identity` |
 | UX-30 | The picker accepts files other programs have open (such as pagefile.sys) without a warning. | `tests/e2e/test_picker.py` |
+| UX-31 | Left moves from a hold to its process in one press from any column (and collapses an open process); Right expands a process, then moves to its first hold. | `test_left_arrow_goes_to_the_process_in_one_press` |
+| UX-32 | Checked items fit on one line; the rest collapse into a "+N more" chip at the end of that line, whose menu removes any of them. | `test_overflow_chip_ends_the_first_line` |
 
 ## Visual Design
 

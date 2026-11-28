@@ -19,6 +19,7 @@ from PySide6.QtGui import QDragEnterEvent, QDragLeaveEvent, QDropEvent, QGuiAppl
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
+    QFrame,
     QLabel,
     QLineEdit,
     QPushButton,
@@ -34,6 +35,8 @@ from unlatch.core.matching import TargetMatcher, TargetSpec, WindowsPath
 from unlatch.exceptions import PlatformError, TargetError
 from unlatch.gui.app import APP_USER_MODEL_ID, GuiApplication
 from unlatch.gui.icons import Glyph
+from unlatch.gui.results import ResultsTree
+from unlatch.gui.targets import ChipStrip
 from unlatch.gui.theme import DARK, LIGHT
 from unlatch.gui.widgets import SplitButton
 from unlatch.gui.window import MainWindow, Page, WindowServices
@@ -668,19 +671,25 @@ class TestRoundTwo:
             == QAbstractItemView.SelectionBehavior.SelectRows
         )
         assert "border-radius" not in rule
-        assert "QTreeWidget::branch:selected" in sheet
+        assert "show-decoration-selected: 1" in sheet
+        assert "::branch" not in sheet, "styling branches hides the chevrons"
 
-    def test_end_button_names_the_holding_process(
+    def test_holding_process_is_highlighted_with_its_holds(
         self, qtbot: QtBot, window: MainWindow
     ) -> None:
-        """UX-23: with a hold selected, End names the process that holds it."""
+        """UX-23: selecting a hold highlights its process; End keeps one name."""
         open_on(qtbot, window, FILE)
         select_first_hold(window, 100)
+        tree = window.tree
+        assert isinstance(tree, ResultsTree)
 
         end = window.findChild(QPushButton, "danger")
+        grouped = [item.text(0) for item in tree.grouped_items()]
 
         assert end is not None
-        assert end.text().replace("&", "") == "End WINWORD.EXE"
+        assert end.text().replace("&", "") == "End process"
+        assert end.isEnabled()
+        assert grouped == ["WINWORD.EXE"]
 
     def test_ends_several_selected_processes(
         self, qtbot: QtBot, window: MainWindow, machine: Machine
@@ -695,7 +704,7 @@ class TestRoundTwo:
         with qtbot.waitSignal(window.report_shown, timeout=SCAN_MS):
             qtbot.keyClick(window, Qt.Key.Key_Delete)
 
-        assert label == "End 2 processes"
+        assert label == "End process"
         assert sorted(machine.processes.terminated) == [100, 200]
         assert "explorer.exe (PID 200" in machine.prompts.questions[0]
         assert "WINWORD.EXE (PID 100" in machine.prompts.questions[0]
@@ -727,7 +736,7 @@ class TestRoundTwo:
         select_first_hold(window, 100)
         menu = {a.text(): a for a in window.context_menu(column=3).actions()}
 
-        menu["Copy path"].trigger()
+        menu["Copy cell"].trigger()
         path = QGuiApplication.clipboard().text()
         menu["Copy WINWORD.EXE with all 1 holds"].trigger()
         whole = QGuiApplication.clipboard().text()
@@ -785,3 +794,57 @@ class TestRoundTwo:
         GuiApplication.set_taskbar_identity()
 
         assert GuiApplication.taskbar_identity() == APP_USER_MODEL_ID
+
+
+class TestRoundThree:
+    """Promises added after the 0.5.0 review."""
+
+    def test_left_arrow_goes_to_the_process_in_one_press(
+        self, qtbot: QtBot, window: MainWindow
+    ) -> None:
+        """UX-31: Left moves from a hold to its process at once, from any cell."""
+        open_on(qtbot, window, FILE)
+        collapse = window.findChild(QToolButton, "collapseAll")
+        expand = window.findChild(QToolButton, "expandAll")
+        assert collapse is not None
+        assert expand is not None
+        qtbot.mouseClick(collapse, Qt.MouseButton.LeftButton)
+        qtbot.mouseClick(expand, Qt.MouseButton.LeftButton)
+        select_first_hold(window, 100)
+        tree = window.tree
+        current = tree.currentItem()
+        assert current is not None
+        tree.setCurrentItem(current, 3)
+        tree.setFocus()
+
+        qtbot.keyClick(tree, Qt.Key.Key_Left)
+        parent = tree.currentItem()
+        qtbot.keyClick(tree, Qt.Key.Key_Left)
+        collapsed = parent is not None and not parent.isExpanded()
+        qtbot.keyClick(tree, Qt.Key.Key_Right)
+
+        assert parent is not None
+        assert parent.text(0) == "WINWORD.EXE", "one press reaches the process"
+        assert collapsed, "a second Left collapses the process"
+        assert parent.isExpanded(), "Right expands it again"
+
+    def test_overflow_chip_ends_the_first_line(
+        self, qtbot: QtBot, window: MainWindow
+    ) -> None:
+        """UX-32: extra items collapse into +N more at the end of the same line."""
+        paths = [rf"C:\work\notes-{n:02}.docx" for n in range(1, 30)]
+        open_on(qtbot, window, *paths)
+        strip = window.findChild(ChipStrip)
+        assert strip is not None
+        chips = [c for c in strip.findChildren(QFrame, "chip") if c.isVisible()]
+
+        assert strip.more.isVisible()
+        assert strip.overflow_names
+        assert strip.more.text() == f"+{len(strip.overflow_names)} more"
+        line = strip.more.geometry().center().y()
+        assert all(abs(chip.geometry().center().y() - line) <= 2 for chip in chips)
+        assert strip.more.geometry().right() <= strip.width()
+        assert [a.text() for a in strip.more.menu().actions()] == [
+            f"Remove {name}" for name in strip.overflow_names
+        ]
+        assert len(strip.visible_names) + len(strip.overflow_names) == len(paths)

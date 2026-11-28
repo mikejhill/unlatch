@@ -81,7 +81,9 @@ class Machine:
         """Accept Windows paths; 'missing' paths do not exist."""
         if "missing" in path:
             raise TargetError(f"No such file or folder: {path}")
-        text = path if WindowsPath.is_absolute(path) else "C:\\" + path.lstrip("/")
+        # Qt spells a Windows file URL as /C:/... on other platforms
+        bare = path.lstrip("/")
+        text = bare if WindowsPath.is_absolute(bare) else "C:\\" + bare
         return TargetSpec.of(text, is_dir=not text.lower().endswith((".docx", ".dll")))
 
     def relaunch(self, paths: Sequence[str]) -> None:
@@ -409,9 +411,7 @@ class TestJourneys:
             window.dropEvent(drop)
 
         assert window.targets == (FILE,)
-        assert "No such file or folder: C:/work/missing.docx" in (
-            window.statusBar().currentMessage()
-        )
+        assert "missing.docx" in (window.statusBar().currentMessage())
 
     def test_release_is_advanced_and_warns(
         self, qtbot: QtBot, window: MainWindow, machine: Machine

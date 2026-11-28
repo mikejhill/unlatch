@@ -102,6 +102,19 @@ class Theme:
         QToolButton {{ padding: 5px 8px; }}
         QPushButton:hover, QToolButton:hover {{ background: {p.raised}; }}
         QPushButton:disabled {{ color: {p.muted}; }}
+        QPushButton#splitMain {{
+            border-top-right-radius: 0;
+            border-bottom-right-radius: 0;
+            border-right: none;
+        }}
+        QPushButton#splitMenu {{
+            border-top-left-radius: 0;
+            border-bottom-left-radius: 0;
+            padding: 5px 7px;
+        }}
+        QPushButton#splitMenu:pressed, QPushButton#splitMenu:checked {{
+            background: {p.selection};
+        }}
         QPushButton#primary {{
             background: {p.accent};
             color: {p.accent_text};

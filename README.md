@@ -16,7 +16,7 @@
 "The action can't be completed because the file is open in another program."
 Unlatch tells you which program, and lets it go.
 
-Right-click a file or folder, choose **What's holding this?**, and Unlatch
+Right-click a file or folder, choose **Check locks with Unlatch**, and Unlatch
 lists every process that has it open, has a working directory inside it, or
 has it loaded as a program or DLL. End the process in one click, or, as an
 advanced step, close just the handle that blocks you.
@@ -36,7 +36,7 @@ advanced step, close just the handle that blocks you.
   directories, loaded DLLs, and program files, for a file, a folder and
   everything inside it, or several items at once. Works on local drives,
   volumes mounted in folders, network shares, and WSL paths.
-- **Explorer integration**: a per-user **What's holding this?** entry for
+- **Explorer integration**: a per-user **Check locks with Unlatch** entry for
   files, folders, folder backgrounds, and drives. Selecting several items opens
   one window.
 - **Safe actions**: before ending a process or closing a handle, Unlatch checks
@@ -62,14 +62,22 @@ uv tool install unlatch
 
 Or with pip: `pip install unlatch`. Wheels with build provenance are also
 attached to each [GitHub release](https://github.com/mikejhill/unlatch/releases).
-Then add the Explorer menu entry:
+The first time Unlatch runs (any `unlatch` command, or `unlatch-gui`), it adds
+**Check locks with Unlatch** to the Explorer menu for your account, with no
+administrator rights needed. Later runs keep the entry pointing at the current
+version, so it survives `uv tool upgrade unlatch`. On Windows 11 it is under
+**Show more options** (Shift+F10), like other classic menu entries.
+
+Python installers cannot run code when a package is removed, so take the entry
+out before uninstalling:
 
 ```powershell
-unlatch shell install
+unlatch shell uninstall
+uv tool uninstall unlatch
 ```
 
-On Windows 11 the entry is under **Show more options** (Shift+F10), like other
-classic menu entries. `unlatch shell uninstall` removes it.
+`unlatch shell uninstall` also stops Unlatch from adding the entry back;
+`unlatch shell install` turns it on again.
 
 ## Use
 

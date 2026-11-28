@@ -33,7 +33,6 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QStackedWidget,
-    QToolButton,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -47,7 +46,7 @@ from unlatch.gui.icons import Glyph, Icons
 from unlatch.gui.prompts import DialogPrompts, Prompts
 from unlatch.gui.scanner import ScanController, ScanFunction
 from unlatch.gui.theme import Theme
-from unlatch.gui.widgets import Card, GlyphLabel, StatePage, SummaryCard
+from unlatch.gui.widgets import Card, GlyphLabel, SplitButton, StatePage, SummaryCard
 from unlatch.models import Hold, HoldingProcess, HoldKind, ScanReport
 from unlatch.output import ReportFormatter
 
@@ -245,14 +244,11 @@ class MainWindow(QMainWindow):
         text.addWidget(self._target_name)
         text.addWidget(self._target_path)
         row.addLayout(text, 1)
-        self._add_button = QToolButton(card)
-        self._add_button.setText("Add")
-        self._add_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self._add_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        add_menu = QMenu(self._add_button)
+        add_menu = QMenu(card)
         add_menu.addAction("Add &files…", self._choose_files)
         add_menu.addAction("Add f&older…", self._choose_folder)
-        self._add_button.setMenu(add_menu)
+        self._add_button = SplitButton("Add files…", add_menu, card)
+        self._add_button.main.clicked.connect(self._choose_files)
         row.addWidget(self._add_button)
         self._remove_button = QPushButton("Clear", card)
         self._remove_button.setObjectName("removeTargets")
@@ -371,7 +367,7 @@ class MainWindow(QMainWindow):
         self._error_page.retint(palette.danger)
         self._filter_icon.setIcon(Icons.icon(Glyph.SEARCH, palette.muted))
         self._summary.refresh_button.setIcon(Icons.icon(Glyph.REFRESH, palette.text))
-        self._add_button.setIcon(Icons.icon(Glyph.ADD, palette.text))
+        self._add_button.retint(palette.text)
         self._end_button.setIcon(QIcon())
         for page in self.findChildren(GlyphLabel):
             page.update()

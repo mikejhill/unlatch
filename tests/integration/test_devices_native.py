@@ -9,10 +9,11 @@ from pathlib import Path
 from typing import override
 
 from tests.holder import Holder
+from unlatch.core.handle_table import HandleEntry
 from unlatch.core.matching import TargetMatcher, TargetSpec, WindowsPath
 from unlatch.core.watchdog import BatchOutcome, StallGuard
 from unlatch.native.devices import DeviceMounts
-from unlatch.native.handles import HandleNames, SystemHandleSource
+from unlatch.native.handles import HandleNames, StallKey, SystemHandleSource
 from unlatch.native.win32 import PROCESS_DUP_HANDLE, OwnedHandle
 
 
@@ -91,11 +92,11 @@ class TestHandleNames:
 
 
 class StallEverything(StallGuard):
-    """A guard that reports every item as stalled and counts batch sizes."""
+    """A guard that reports every item as stalled and keeps each batch."""
 
     def __init__(self) -> None:
         super().__init__()
-        self.batches: list[int] = []
+        self.batches: list[list[object]] = []
 
     @override
     def run[T, R](
@@ -103,7 +104,7 @@ class StallEverything(StallGuard):
     ) -> BatchOutcome[T, R]:
         """Stall on everything without calling ``call``."""
         del call
-        self.batches.append(len(items))
+        self.batches.append(list(items))
         return BatchOutcome(stalled=list(items))
 
 
@@ -122,10 +123,25 @@ class TestStallMemory:
             first = source.collect(matcher, frozenset())
             second = source.collect(matcher, frozenset())
 
-        assert guard.batches[0] > 0
-        assert guard.batches[1] < guard.batches[0]
+        first_keys = Batches.keys(guard.batches[0])
+        second_keys = Batches.keys(guard.batches[1])
+        assert first_keys, "the first scan tried to resolve handles"
+        assert not first_keys & second_keys, "stalled handles were retried"
         assert first.warnings
         assert second.warnings, "skipped handles are still reported as unchecked"
+
+
+class Batches:
+    """Helpers for inspecting guarded batches."""
+
+    @staticmethod
+    def keys(items: list[object]) -> set[StallKey]:
+        """Stall-memory keys of the handles in a batch."""
+        return {
+            SystemHandleSource.stall_key(entry)
+            for entry in (getattr(item, "entry", None) for item in items)
+            if isinstance(entry, HandleEntry)
+        }
 
 
 class Paths:

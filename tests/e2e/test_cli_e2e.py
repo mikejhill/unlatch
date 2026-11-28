@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -109,3 +110,22 @@ class TestCliEndToEnd:
 
         assert result.returncode == 0
         assert result.stdout.startswith("unlatch ")
+
+
+class TestWindowedInterpreter:
+    """Regression: the Explorer menu runs Unlatch under pythonw.exe (no console)."""
+
+    def test_pythonw_runs_commands(self, held_file: Path, tmp_path: Path) -> None:
+        """pythonw.exe has no stdout or stderr, and commands still succeed."""
+        pythonw = Path(sys.executable).with_name("pythonw.exe")
+        env = {**os.environ, "LOCALAPPDATA": str(tmp_path)}
+
+        result = subprocess.run(
+            [str(pythonw), "-m", "unlatch", "check", str(held_file)],
+            capture_output=True,
+            timeout=60,
+            check=False,
+            env=env,
+        )
+
+        assert result.returncode == 0, tmp_path / "Unlatch" / "unlatch.log"

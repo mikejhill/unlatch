@@ -279,7 +279,7 @@ class TestShellAndGui:
         world.run(Command.SHELL, shell_action=ShellAction.UNINSTALL)
 
         assert world.shell.installed is False
-        assert world.out.getvalue() == "Removed the Explorer menu entry.\n"
+        assert world.out.getvalue().startswith("Removed the Explorer menu entry.")
 
     def test_status_defaults_when_no_action(self, world: World) -> None:
         """A shell command without an action reports status."""

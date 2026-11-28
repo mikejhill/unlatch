@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from typing import override
+
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -167,3 +171,51 @@ class StatePage(QWidget):
     def retint(self, color: str) -> None:
         """Re-draw the icon in ``color``."""
         self.icon.show_glyph(self._glyph, color)
+
+
+class SplitButton(QWidget):
+    """A button with a default action and a separate chevron for more choices.
+
+    The two click targets sit side by side with a divider between them, as in
+    the Windows split button: the main part runs the default action, and the
+    chevron opens a menu of related actions.
+    """
+
+    def __init__(self, text: str, menu: QMenu, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.menu = menu
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(0)
+        self.main = QPushButton(text, self)
+        self.main.setObjectName("splitMain")
+        self.chevron = QPushButton(self)
+        self.chevron.setObjectName("splitMenu")
+        self.chevron.setAccessibleName(f"More {text.rstrip('…').lower()} options")
+        self.chevron.setToolTip("More options (Alt+Down)")
+        self.chevron.clicked.connect(self.open_menu)
+        row.addWidget(self.main)
+        row.addWidget(self.chevron)
+
+    def open_menu(self) -> None:
+        """Show the menu under the whole button, aligned to its left edge."""
+        self.chevron.setDown(True)
+        self.menu.exec(self.mapToGlobal(QPoint(0, self.height())))
+        self.chevron.setDown(False)
+
+    def retint(self, color: str) -> None:
+        """Draw the icons in ``color``."""
+        self.main.setIcon(Icons.icon(Glyph.ADD, color))
+        self.chevron.setIcon(Icons.icon(Glyph.CHEVRON, color, 12))
+
+    @override
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        """Alt+Down or F4 opens the menu, as on Windows."""
+        alt_down = (
+            event.key() == Qt.Key.Key_Down
+            and event.modifiers() & Qt.KeyboardModifier.AltModifier
+        )
+        if alt_down or event.key() == Qt.Key.Key_F4:
+            self.open_menu()
+            return
+        super().keyPressEvent(event)

@@ -57,10 +57,22 @@ jobs:
         if: steps.release.outputs.release_created != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          CREATED_PR: ${{ steps.release.outputs.pr }}
         run: |
-          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --label "autorelease: pending" \
-            --json number,headRefName --jq '.[0]')
-          if [ -z "$pr" ]; then exit 0; fi
+          # A pull request release-please just opened may not be searchable by
+          # label yet, so prefer its own output and retry the search briefly.
+          pr=$(jq -c 'select(type == "object") | {number, headRefName: .headBranchName}' \
+            <<< "${CREATED_PR:-null}" 2>/dev/null || true)
+          for attempt in 1 2 3 4 5 6; do
+            if [ -n "$pr" ]; then break; fi
+            pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open \
+              --label "autorelease: pending" --json number,headRefName --jq '.[0] // empty')
+            if [ -z "$pr" ]; then sleep 10; fi
+          done
+          if [ -z "$pr" ]; then
+            echo "No open release pull request"
+            exit 0
+          fi
           number=$(jq -r '.number' <<< "$pr")
           branch=$(jq -r '.headRefName' <<< "$pr")
           behind=$(gh api "repos/$GITHUB_REPOSITORY/compare/$branch...$GITHUB_SHA" --jq '.ahead_by')

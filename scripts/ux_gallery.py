@@ -97,6 +97,14 @@ class Gallery:
         self._settle(held)
         self._select_first_hold(held)
         save(held, "results")
+        many = self._window()
+        many.add_paths(
+            [FILE, FOLDER] + [rf"C:\work\notes-{n:02}.txt" for n in range(1, 25)]
+        )
+        self._settle(many)
+        many.tree.selectAll()
+        self._app.processEvents()
+        save(many, "many")
         dragging = self._window()
         dragging.add_paths([FILE])
         self._settle(dragging)

@@ -86,7 +86,7 @@ extend-ignore-names = [
     "dragEnterEvent", "dragLeaveEvent", "dropEvent", "closeEvent",
     "changeEvent", "keyPressEvent", "addItem", "itemAt", "takeAt",
     "expandingDirections", "hasHeightForWidth", "heightForWidth",
-    "setGeometry", "sizeHint", "minimumSize",
+    "setGeometry", "sizeHint", "minimumSize", "resizeEvent", "drawRow",
 ]
 
 [tool.ruff.lint.isort]

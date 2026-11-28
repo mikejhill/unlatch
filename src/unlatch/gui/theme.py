@@ -25,6 +25,7 @@ class Palette:
     success: str
     warning: str
     selection: str
+    group: str
 
 
 LIGHT = Palette(
@@ -41,6 +42,7 @@ LIGHT = Palette(
     success="#107C41",
     warning="#9A6700",
     selection="#E7ECF7",
+    group="#F1F4FA",
 )
 
 DARK = Palette(
@@ -57,6 +59,7 @@ DARK = Palette(
     success="#5CC98C",
     warning="#F2B33D",
     selection="#33405A",
+    group="#2A3241",
 )
 
 
@@ -162,10 +165,9 @@ class Theme:
         }}
         QListWidget#targets {{ border: none; padding: 0; background: transparent; }}
         QTreeWidget::item {{ padding: 3px 4px; border: none; }}
-        QTreeWidget::item:hover, QTreeWidget::branch:hover {{
-            background: {p.raised};
-        }}
-        QTreeWidget::item:selected, QTreeWidget::branch:selected {{
+        QTreeWidget {{ show-decoration-selected: 1; }}
+        QTreeWidget::item:hover {{ background: {p.raised}; }}
+        QTreeWidget::item:selected {{
             background: {p.selection};
             color: {p.text};
         }}
@@ -182,7 +184,8 @@ class Theme:
             font-weight: 600;
         }}
         QToolButton#chipRemove:hover {{ color: {p.danger}; }}
-        QToolButton#chipMore {{ border-radius: 12px; padding: 2px 10px; }}
+        QToolButton#chipMore {{ border-radius: 12px; padding: 3px 10px; }}
+        QToolButton#chipMore::menu-indicator {{ image: none; width: 0; }}
         #dropOverlay {{
             background: {Theme.rgba(p.window, 250)};
             border: 2px dashed {p.accent};

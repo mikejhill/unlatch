@@ -47,6 +47,7 @@ from unlatch.gui.icons import Glyph, Icons
 from unlatch.gui.overlay import DropOverlay
 from unlatch.gui.pickers import Pickers
 from unlatch.gui.prompts import DialogPrompts, Prompts
+from unlatch.gui.results import ResultsTree
 from unlatch.gui.scanner import ScanController, ScanFunction
 from unlatch.gui.targets import TargetCard
 from unlatch.gui.theme import Theme
@@ -326,7 +327,7 @@ class MainWindow(QMainWindow):
 
     def _build_tree(self) -> QTreeWidget:
         """Results: one row per process, one child row per hold."""
-        tree = QTreeWidget(self)
+        tree = ResultsTree(self)
         tree.setObjectName("results")
         tree.setColumnCount(len(COLUMNS))
         tree.setHeaderLabels(list(COLUMNS))
@@ -385,6 +386,7 @@ class MainWindow(QMainWindow):
         self._target_card.add_button.retint(palette.text)
         self._target_card.set_targets(self._specs, palette)
         self._expand_button.setIcon(Icons.icon(Glyph.EXPAND, palette.text))
+        self._tree.set_group_color(palette.group)
         self._collapse_button.setIcon(Icons.icon(Glyph.COLLAPSE, palette.text))
         self._end_button.setIcon(QIcon())
         for page in self.findChildren(GlyphLabel):
@@ -584,15 +586,8 @@ class MainWindow(QMainWindow):
             item.setHidden(bool(needle) and needle not in haystack)
 
     def _update_buttons(self) -> None:
-        """Name what End process will end: the processes behind the selection."""
-        processes = self.selected_processes()
-        self._end_button.setEnabled(bool(processes))
-        if len(processes) == 1:
-            self._end_button.setText(f"&End {processes[0].name}")
-        elif processes:
-            self._end_button.setText(f"&End {len(processes)} processes")
-        else:
-            self._end_button.setText("&End process")
+        """Enable End process when a process or one of its holds is selected."""
+        self._end_button.setEnabled(bool(self.selected_processes()))
 
     def _expand_all(self) -> None:
         """Show every hold."""
@@ -772,7 +767,7 @@ class MainWindow(QMainWindow):
             names = HOLD_CELLS if item.data(0, HOLD_ROLE) is not None else PROCESS_CELLS
             value = item.text(column)
             if value and names[column]:
-                menu.addAction(f"Copy {names[column]}", partial(self._copy_text, value))
+                menu.addAction("Copy cell", partial(self._copy_text, value))
         rows = len(self._tree.selectedItems())
         menu.addAction(
             "Copy row" if rows <= 1 else f"Copy {rows} rows", self._copy_selection

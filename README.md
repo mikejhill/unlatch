@@ -110,7 +110,7 @@ folder** for the folder you are in), or drop files and folders onto the window.
 Select one or more rows (Ctrl or Shift) and press **Delete** to end the
 processes that hold them. **F5** checks again, **Ctrl+F** filters, **Ctrl+C**
 copies the selected rows, and **Ctrl+Plus** or **Ctrl+Minus** expands or
-collapses every process. Right-click a row to copy a single value, open the file
+collapses every process. Right-click a row to copy a cell, open the file
 location, or release a handle.
 
 Closing a handle without ending its program is the advanced option: the

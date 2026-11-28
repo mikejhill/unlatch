@@ -13,9 +13,8 @@ import winreg
 from dataclasses import dataclass
 from pathlib import Path
 
-from unlatch.cli import MENU_LABEL
-from unlatch.commands import ShellStatus
 from unlatch.exceptions import PlatformError
+from unlatch.models import MENU_LABEL, ShellStatus
 from unlatch.native.elevation import Elevation
 
 logger = logging.getLogger(__name__)

@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import StrEnum
 
+MENU_LABEL = "Check locks with Unlatch"
+
 
 class HoldKind(StrEnum):
     """How a process holds a path."""
@@ -127,3 +129,12 @@ class ScanReport:
             "duration": round(self.duration, 4),
             "warnings": list(self.warnings),
         }
+
+
+@dataclass(frozen=True, slots=True)
+class ShellStatus:
+    """The state of the Explorer menu entry."""
+
+    installed: bool
+    current: bool
+    stale: tuple[str, ...] = ()

@@ -15,6 +15,10 @@
           "type": "toml",
           "path": "uv.lock",
           "jsonpath": "$.package[?(@.name.value=='unlatch')].version"
+        },
+        {
+          "type": "generic",
+          "path": "src/unlatch/_version.py"
         }
       ]
     }

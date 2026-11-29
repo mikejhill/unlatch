@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import logging
 import sys
+import threading
 from collections.abc import Callable, Sequence
-from importlib.resources import files
 from pathlib import Path
 
 from PySide6.QtGui import QIcon
@@ -13,15 +13,51 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from unlatch import APP_NAME, VERSION
 from unlatch.core.instances import BurstPolicy
+from unlatch.core.matching import TargetSpec
 from unlatch.engine import Engine
 from unlatch.exceptions import AppError
 from unlatch.gui.instance import InstanceChannel, InstanceServer
 from unlatch.gui.window import MainWindow, WindowServices
+from unlatch.models import Hold, HoldingProcess, ScanReport
 from unlatch.targets import TargetResolver
 
 logger = logging.getLogger(__name__)
 
 APP_USER_MODEL_ID = "MikeHill.Unlatch"
+ASSETS = Path(__file__).resolve().parent.parent / "assets"
+
+
+class DeferredEngine:
+    """The engine, built on first use so the window can show first.
+
+    Loading psutil and the native handle layer takes about a tenth of a
+    second. The first scan runs on a worker thread, so it pays that cost
+    there instead of keeping the window from appearing.
+    """
+
+    def __init__(self, factory: Callable[[], Engine] = Engine.create) -> None:
+        self._factory = factory
+        self._engine: Engine | None = None
+        self._lock = threading.Lock()
+
+    def get(self) -> Engine:
+        """The engine, built now if this is the first use."""
+        with self._lock:
+            if self._engine is None:
+                self._engine = self._factory()
+            return self._engine
+
+    def scan(self, specs: Sequence[TargetSpec]) -> ScanReport:
+        """Scan with the engine's finder."""
+        return self.get().finder.scan(specs)
+
+    def end_process(self, process: HoldingProcess) -> None:
+        """End a process with the engine's verified actions."""
+        self.get().actions.end_process(process)
+
+    def release(self, process: HoldingProcess, hold: Hold) -> None:
+        """Close a handle with the engine's verified actions."""
+        self.get().actions.release(process, hold)
 
 
 class WindowManager:
@@ -69,7 +105,7 @@ class GuiApplication:
     @staticmethod
     def icon() -> QIcon:
         """The application icon."""
-        return QIcon(str(files("unlatch") / "assets" / "unlatch.ico"))
+        return QIcon(str(ASSETS / "unlatch.ico"))
 
     @staticmethod
     def set_taskbar_identity() -> None:
@@ -118,15 +154,19 @@ class GuiApplication:
         app.setApplicationVersion(VERSION)
         app.setWindowIcon(cls.icon())
         try:
-            engine = Engine.create()
+            Engine.require_windows()
         except AppError as err:
             QMessageBox.critical(None, APP_NAME, str(err))
             return 1
+        from unlatch.native.elevation import Elevation  # noqa: PLC0415 - win32 only
+
+        elevated = Elevation.is_elevated()
         absolute = [str(Path(path).absolute()) for path in paths]
-        channel = InstanceChannel(elevated=engine.is_elevated())
+        channel = InstanceChannel(elevated=elevated)
         if channel.elect(absolute):
             return 0
-        manager = WindowManager(lambda: cls.services(engine))
+        engine = DeferredEngine()
+        manager = WindowManager(lambda: cls.services(engine, elevated=elevated))
         server = InstanceServer(channel.name)
         server.received.connect(manager.receive)
         server.listen()
@@ -138,14 +178,14 @@ class GuiApplication:
             channel.release()
 
     @staticmethod
-    def services(engine: Engine) -> WindowServices:
+    def services(engine: DeferredEngine, *, elevated: bool) -> WindowServices:
         """Window services backed by the engine."""
         from unlatch.native.elevation import Elevation  # noqa: PLC0415
 
         return WindowServices(
-            scan=engine.finder.scan,
-            actions=engine.actions,
+            scan=engine.scan,
+            actions=engine,
             resolve=TargetResolver.resolve_one,
-            elevated=engine.is_elevated(),
+            elevated=elevated,
             relaunch_elevated=Elevation.relaunch_elevated,
         )

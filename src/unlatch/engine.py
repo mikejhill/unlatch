@@ -20,9 +20,9 @@ class Engine:
     actions: LockActions
     is_elevated: Callable[[], bool]
 
-    @classmethod
-    def create(cls) -> Engine:
-        """Build the engine for Windows.
+    @staticmethod
+    def require_windows() -> None:
+        """Fail early, and cheaply, anywhere but Windows.
 
         Raises:
             PlatformError: Not running on Windows.
@@ -31,6 +31,15 @@ class Engine:
             raise PlatformError(
                 "Unlatch inspects Windows processes and runs on Windows"
             )
+
+    @classmethod
+    def create(cls) -> Engine:
+        """Build the engine for Windows.
+
+        Raises:
+            PlatformError: Not running on Windows.
+        """
+        cls.require_windows()
         from unlatch.native.elevation import Elevation  # noqa: PLC0415 - win32 only
         from unlatch.native.handles import (  # noqa: PLC0415
             NativeHandleControl,

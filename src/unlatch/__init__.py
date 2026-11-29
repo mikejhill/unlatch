@@ -2,12 +2,7 @@
 
 from __future__ import annotations
 
-from importlib.metadata import PackageNotFoundError, version
-
-try:
-    VERSION = version("unlatch")
-except PackageNotFoundError:  # Running from a source tree without metadata
-    VERSION = "0.0.0+unknown"
+from unlatch._version import VERSION
 
 APP_NAME = "Unlatch"
 

@@ -16,7 +16,7 @@ from pytestqt.qtbot import QtBot
 from tests.holder import Holder
 from unlatch.core.instances import BurstPolicy
 from unlatch.engine import Engine
-from unlatch.gui.app import GuiApplication, WindowManager
+from unlatch.gui.app import DeferredEngine, GuiApplication, WindowManager
 from unlatch.gui.instance import InstanceChannel, InstanceServer
 from unlatch.gui.window import MainWindow, Page, WindowServices
 
@@ -47,7 +47,9 @@ def engine() -> Engine:
 @pytest.fixture
 def services(engine: Engine) -> WindowServices:
     """Real services with auto-confirming prompts and no relaunch."""
-    real = GuiApplication.services(engine)
+    real = GuiApplication.services(
+        DeferredEngine(lambda: engine), elevated=engine.is_elevated()
+    )
     return WindowServices(
         scan=real.scan,
         actions=real.actions,

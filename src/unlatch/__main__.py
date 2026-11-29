@@ -6,7 +6,6 @@ import io
 import logging
 import sys
 from collections.abc import Sequence
-from importlib.resources import files
 from pathlib import Path
 
 from unlatch.cli import CommandLine
@@ -63,7 +62,7 @@ class Application:
     @staticmethod
     def icon_path() -> Path:
         """Location of the packaged Windows icon."""
-        return Path(str(files("unlatch") / "assets" / "unlatch.ico"))
+        return Path(__file__).resolve().with_name("assets") / "unlatch.ico"
 
     @classmethod
     def default_services(cls) -> Services:

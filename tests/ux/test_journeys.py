@@ -266,7 +266,7 @@ class TestJourneys:
         assert window.headline == "report.docx is held by 2 processes."
         assert rows == [
             ("explorer.exe", "200", r"PC\me", ["Loaded module"]),
-            ("WINWORD.EXE", "100", r"PC\me", ["Open handle"]),
+            ("WINWORD.EXE", "100", r"PC\me", ["Handle 0x40"]),
         ]
 
     def test_end_process_asks_and_cancel_keeps_running(
@@ -468,10 +468,13 @@ class TestJourneys:
         menu = {a.text(): a for a in window.context_menu().actions()}
 
         with qtbot.waitSignal(window.report_shown, timeout=SCAN_MS):
-            menu["Release its handles"].trigger()
+            menu["Close its handles (advanced)…"].trigger()
 
-        assert module_menu["Release its handles"] is False
-        assert "may lose data, misbehave, or crash" in machine.prompts.questions[0]
+        assert module_menu["Close its handles (advanced)…"] is False
+        assert (
+            "may lose unsaved work, damage the file, or crash"
+            in (machine.prompts.questions[0])
+        )
         assert machine.handles.closed == [(100, 0x40)]
         assert machine.processes.terminated == []
 
@@ -734,7 +737,7 @@ class TestRoundTwo:
         """UX-26: copy a single cell, or a process with every hold, by name."""
         open_on(qtbot, window, FILE)
         select_first_hold(window, 100)
-        menu = {a.text(): a for a in window.context_menu(column=3).actions()}
+        menu = {a.text(): a for a in window.context_menu(column=4).actions()}
 
         menu["Copy cell"].trigger()
         path = QGuiApplication.clipboard().text()
@@ -814,7 +817,7 @@ class TestRoundThree:
         tree = window.tree
         current = tree.currentItem()
         assert current is not None
-        tree.setCurrentItem(current, 3)
+        tree.setCurrentItem(current, 4)
         tree.setFocus()
 
         qtbot.keyClick(tree, Qt.Key.Key_Left)
@@ -874,3 +877,105 @@ class TestRoundFour:
 
         assert rows >= 14, f"only {rows} rows fit"
         assert window.statusBar().isVisible() is False, "no empty status line"
+
+
+class TestRoundFive:
+    """Promises added after the 0.6.0 review."""
+
+    def test_restart_as_administrator_is_a_button(
+        self, qtbot: QtBot, window: MainWindow
+    ) -> None:
+        """UX-34: the elevation remedy is an outlined button, not link text."""
+        open_on(qtbot, window, FILE)
+        button = window.findChild(QPushButton, "elevate")
+
+        assert button is not None, "no Restart as administrator button"
+        assert button.text() == "Restart as administrator"
+        assert button.isVisible()
+        rule = window.styleSheet().split("QPushButton#elevate {", 1)[1].split("}")[0]
+        assert "border-color" in rule, "the button needs a visible outline"
+
+    def test_hold_rows_show_handle_value_and_access(
+        self, qtbot: QtBot, window: MainWindow, machine: Machine
+    ) -> None:
+        """UX-35: identical paths are told apart by handle value and access."""
+        machine.handles.names[(100, 0x44)] = FILE
+        machine.handles.access[(100, 0x40)] = 0x0012_019F
+        machine.handles.access[(100, 0x44)] = 0x0010_0080
+        open_on(qtbot, window, FILE)
+        select_first_hold(window, 100)
+        first = window.tree.currentItem()
+        assert first is not None
+        parent = first.parent()
+        assert parent is not None
+
+        rows = [
+            (child.text(0), child.text(3), child.text(4))
+            for child in (parent.child(n) for n in range(parent.childCount()))
+            if child is not None
+        ]
+
+        assert rows == [
+            ("Handle 0x40", "Read, write", FILE),
+            ("Handle 0x44", "Attributes only", FILE),
+        ]
+        assert "mask 0x0012019F" in first.toolTip(4)
+        assert "sharing mode" in first.toolTip(0)
+
+    def test_copy_details_copies_everything_known(
+        self, qtbot: QtBot, window: MainWindow, machine: Machine
+    ) -> None:
+        """UX-35: Copy details puts the full hold details on the clipboard."""
+        machine.handles.access[(100, 0x40)] = 0x0012_019F
+        open_on(qtbot, window, FILE)
+        select_first_hold(window, 100)
+        menu = {a.text(): a for a in window.context_menu(column=4).actions()}
+
+        menu["Copy details"].trigger()
+
+        text = QGuiApplication.clipboard().text()
+        assert text.startswith(f"{FILE}\nOpen handle 0x40 in WINWORD.EXE"), text
+        assert "Write data or add file" in text
+
+    def test_close_handle_explains_what_happens(
+        self, qtbot: QtBot, window: MainWindow, machine: Machine
+    ) -> None:
+        """UX-36: Close handle explains what it does and risks, in menu and dialog."""
+        open_on(qtbot, window, FILE)
+        select_first_hold(window, 100)
+        menu = window.context_menu(column=4)
+        action = {a.text(): a for a in menu.actions()}["Close this handle (advanced)…"]
+
+        with qtbot.waitSignal(window.report_shown, timeout=SCAN_MS):
+            action.trigger()
+
+        assert menu.toolTipsVisible()
+        assert "without telling the program" in action.toolTip()
+        title, text, button = machine.prompts.questions[0].split("|")
+        assert (title, button) == ("Close handle", "Close handle")
+        assert text.startswith(f"Close handle 0x40 on {FILE} in WINWORD.EXE")
+        assert "Ending the process is the safer choice." in text
+
+    def test_narrow_window_cuts_text_cleanly(
+        self, qtbot: QtBot, window: MainWindow
+    ) -> None:
+        """UX-37: at the minimum width, one-line texts end in an ellipsis."""
+        open_on(qtbot, window, FILE)
+        window.resize(window.minimumWidth(), window.minimumHeight())
+        qtbot.wait(50)
+
+        for name in ("headline", "summaryDetail"):
+            label = window.findChild(QLabel, name)
+            assert label is not None, name
+            assert label.height() >= label.fontMetrics().height(), f"{name} clipped"
+            assert label.width() >= 40, f"{name} squeezed out"
+            card = label.parentWidget()
+            assert card is not None
+            right = label.mapTo(card, QPoint(label.width(), 0)).x()
+            assert right <= card.width(), f"{name} runs past its card"
+        note = window.findChild(QFrame, "elevationBanner")
+        assert note is not None
+        text = note.findChildren(QLabel)[-1]
+        assert text.height() >= text.fontMetrics().height(), "hidden note clipped"
+        if text.fontMetrics().horizontalAdvance(text.text()) > text.width():
+            assert text.text() in text.toolTip(), "cut text must be in the tooltip"

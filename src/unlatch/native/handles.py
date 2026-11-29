@@ -247,7 +247,10 @@ class SystemHandleSource:
             address = item.entry.object_address
             holders = shared.get(address, [item.entry]) if address else [item.entry]
             for entry in holders:
-                result.add(entry.pid, Hold(path, HoldKind.HANDLE, entry.handle))
+                result.add(
+                    entry.pid,
+                    Hold(path, HoldKind.HANDLE, entry.handle, entry.access),
+                )
 
     def _file_entries(self) -> list[HandleEntry]:
         """Return the handle table entries whose object type is File."""

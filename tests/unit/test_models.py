@@ -44,12 +44,20 @@ class TestHold:
         ]
 
     def test_to_dict(self) -> None:
-        """A hold serializes its path, kind value, and handle."""
-        assert Hold(FILE, HoldKind.HANDLE, 0x40).to_dict() == {
+        """A hold serializes its path, kind value, handle, and access mask."""
+        assert Hold(FILE, HoldKind.HANDLE, 0x40, 0x12019F).to_dict() == {
             "path": FILE,
             "kind": "handle",
             "handle": 0x40,
+            "access": 0x12019F,
         }
+
+    @pytest.mark.parametrize(
+        ("handle", "expected"), [(None, ""), (0x4, "0x4"), (0x8C4, "0x8C4")]
+    )
+    def test_handle_text_is_upper_hex(self, handle: int | None, expected: str) -> None:
+        """The handle value reads like Windows tools show it."""
+        assert Hold(FILE, HoldKind.HANDLE, handle).handle_text == expected
 
 
 class TestHoldingProcess:
@@ -80,7 +88,7 @@ class TestHoldingProcess:
             "exe": r"C:\Program Files\App\app.exe",
             "user": r"PC\me",
             "created": 1000.0,
-            "holds": [{"path": FILE, "kind": "handle", "handle": 0x40}],
+            "holds": [{"path": FILE, "kind": "handle", "handle": 0x40, "access": None}],
         }
 
 

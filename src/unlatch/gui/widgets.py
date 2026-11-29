@@ -4,14 +4,16 @@ from __future__ import annotations
 
 from typing import override
 
-from PySide6.QtCore import QPoint, Qt
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtCore import QPoint, QSize, Qt
+from PySide6.QtGui import QKeyEvent, QPainter, QPaintEvent, QResizeEvent
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
     QMenu,
     QPushButton,
+    QSizePolicy,
+    QStyle,
     QVBoxLayout,
     QWidget,
 )
@@ -27,6 +29,65 @@ class Card(QFrame):
         super().__init__(parent)
         self.setObjectName("card")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, on=True)
+
+
+class ElidedLabel(QLabel):
+    """One line of text that ends in an ellipsis when the window is narrow.
+
+    ``text()`` keeps the full text; when it is cut, the tooltip shows it all,
+    followed by any extra explanation.
+    """
+
+    def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(text, parent)
+        self._note = ""
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+
+    def set_note(self, note: str) -> None:
+        """Extra explanation shown in the tooltip."""
+        self._note = note
+        self._update_tip()
+
+    def is_elided(self) -> bool:
+        """True when the text does not fit and ends in an ellipsis."""
+        return self.fontMetrics().horizontalAdvance(self.text()) > self.width()
+
+    @override
+    def minimumSizeHint(self) -> QSize:
+        """Narrow enough to give way to the rest of the row."""
+        return QSize(40, super().minimumSizeHint().height())
+
+    @override
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        """Refresh the tooltip when the width changes what fits."""
+        super().resizeEvent(event)
+        self._update_tip()
+
+    @override
+    def setText(self, text: str, /) -> None:
+        """Set the full text."""
+        super().setText(text)
+        self._update_tip()
+
+    @override
+    def paintEvent(self, event: QPaintEvent) -> None:
+        """Draw the text, cut with an ellipsis if it does not fit."""
+        painter = QPainter(self)
+        painter.setPen(self.palette().color(self.foregroundRole()))
+        rect = self.contentsRect()
+        text = self.fontMetrics().elidedText(
+            self.text(), Qt.TextElideMode.ElideRight, rect.width()
+        )
+        painter.drawText(
+            rect, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), text
+        )
+
+    def _update_tip(self) -> None:
+        """Full text in the tooltip when cut, then the note."""
+        parts = [self.text()] if self.is_elided() else []
+        if self._note:
+            parts.append(self._note)
+        self.setToolTip("\n\n".join(parts))
 
 
 class GlyphLabel(QLabel):
@@ -66,14 +127,14 @@ class SummaryCard(Card):
         row.addWidget(self.icon)
         text = QHBoxLayout()
         text.setSpacing(12)
-        self.headline = QLabel(self)
+        self.headline = ElidedLabel(parent=self)
         self.headline.setObjectName("headline")
         self.headline.setTextInteractionFlags(
             Qt.TextInteractionFlag.TextSelectableByMouse
         )
-        self.detail = QLabel(self)
+        self.detail = ElidedLabel(parent=self)
         self.detail.setObjectName("summaryDetail")
-        text.addWidget(self.headline)
+        text.addWidget(self.headline, 0)
         text.addWidget(self.detail, 1)
         row.addLayout(text, 1)
         self.refresh_button = QPushButton("&Refresh", self)
@@ -93,15 +154,20 @@ class SummaryCard(Card):
         row.setSpacing(8)
         self.shield = GlyphLabel(16, banner)
         row.addWidget(self.shield)
-        self.banner_text = QLabel(
+        self.banner_text = ElidedLabel(
             "Processes started by other users or as administrator are hidden.",
             banner,
         )
-        self.banner_text.setWordWrap(True)
         row.addWidget(self.banner_text, 1)
         self.elevate_button = QPushButton("Restart as administrator", banner)
-        self.elevate_button.setObjectName("link")
-        self.elevate_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.elevate_button.setObjectName("elevate")
+        self.elevate_button.setIcon(
+            self.style().standardIcon(QStyle.StandardPixmap.SP_VistaShield)
+        )
+        self.elevate_button.setToolTip(
+            "Open Unlatch again with administrator rights (Windows asks first), "
+            "so it can check every process"
+        )
         row.addWidget(self.elevate_button)
         return banner
 
@@ -117,7 +183,7 @@ class SummaryCard(Card):
         else:
             text = "Processes started by other users or as administrator are hidden."
         self.banner_text.setText(text)
-        self.banner_text.setToolTip(
+        self.banner_text.set_note(
             "Without administrator rights, Windows does not let Unlatch look "
             "inside these processes. Restart as administrator to include them."
         )

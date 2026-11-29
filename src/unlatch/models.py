@@ -43,10 +43,21 @@ class Hold:
     path: str
     kind: HoldKind
     handle: int | None = None
+    access: int | None = None
+
+    @property
+    def handle_text(self) -> str:
+        """The handle value as Windows tools show it, such as ``0x8C4``."""
+        return "" if self.handle is None else f"0x{self.handle:X}"
 
     def to_dict(self) -> dict[str, object]:
         """Return a JSON-ready representation."""
-        return {"path": self.path, "kind": self.kind.value, "handle": self.handle}
+        return {
+            "path": self.path,
+            "kind": self.kind.value,
+            "handle": self.handle,
+            "access": self.access,
+        }
 
 
 @dataclass(frozen=True, slots=True)

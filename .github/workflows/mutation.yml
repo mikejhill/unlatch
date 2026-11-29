@@ -48,12 +48,33 @@ jobs:
       - run: uv sync --group mutation
       - name: Verify the baseline the mutants are measured against
         run: uv run pytest tests/unit -p no:randomly -q
+      # Reuse last run's verdicts for functions whose source has not changed.
+      # mutmut does not notice edited tests, so a test change starts cold.
+      - name: Restore mutmut's cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: mutants/
+          key: mutmut-${{ hashFiles('uv.lock') }}-${{ hashFiles('tests/**/*.py', 'scripts/**/*.py') }}-${{ hashFiles('src/**/*.py') }}
+          restore-keys: mutmut-${{ hashFiles('uv.lock') }}-${{ hashFiles('tests/**/*.py', 'scripts/**/*.py') }}-
+      # mutmut measures coverage (mutate_only_covered_lines) against the files
+      # under mutants/ before it regenerates them, so restored mutant sources
+      # would silently drop mutants. Keep only the verdicts and stats.
+      - name: Drop restored mutant sources
+        if: steps.cache.outputs.cache-matched-key != ''
+        run: find mutants -name '*.py' -type f -delete
       - name: Run mutmut
         id: run
         continue-on-error: true
         run: |
           set -o pipefail
           uv run --group mutation mutmut run --max-children "$(nproc)" 2>&1 | tail -n 50
+      - name: Save mutmut's cache
+        if: steps.run.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: mutants/
+          key: ${{ steps.cache.outputs.cache-primary-key }}
       - name: Score
         id: report
         if: always()

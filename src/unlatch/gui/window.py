@@ -55,7 +55,6 @@ from unlatch.gui.theme import Theme
 from unlatch.gui.widgets import GlyphLabel, StatePage, SummaryCard
 from unlatch.models import Hold, HoldingProcess, HoldKind, ScanReport
 from unlatch.output import ReportFormatter
-from unlatch.picking import PickMode
 
 logger = logging.getLogger(__name__)
 
@@ -98,7 +97,7 @@ class WindowServices:
     relaunch_elevated: Callable[[Sequence[str]], None] | None = None
     prompts: Prompts = field(default_factory=DialogPrompts)
     open_url: Callable[[QUrl], bool] = QDesktopServices.openUrl
-    pick: Callable[[PickMode, QWidget], list[str]] = Pickers.pick
+    pick: Callable[[QWidget], list[str]] = Pickers.pick
 
 
 class Page:
@@ -313,13 +312,10 @@ class MainWindow(QMainWindow):
             "Drop files or folders here",
             "Unlatch shows which processes hold them and lets you free them.",
         )
-        files = QPushButton("Add files or a folder…", page)
-        files.setObjectName("primary")
-        files.clicked.connect(lambda: self._add(PickMode.ANY))
-        folder = QPushButton("Add folder…", page)
-        folder.clicked.connect(lambda: self._add(PickMode.FOLDER))
-        page.add_button(files)
-        page.add_button(folder)
+        add = QPushButton("Add files or folders…", page)
+        add.setObjectName("primary")
+        add.clicked.connect(self._add)
+        page.add_button(add)
         self._empty_page = page
         return page
 
@@ -372,7 +368,7 @@ class MainWindow(QMainWindow):
             (QKeySequence(Qt.Key.Key_F5), self.refresh),
             (QKeySequence.StandardKey.Find, self._focus_filter),
             (QKeySequence(Qt.Key.Key_Delete), self._end_selected),
-            (QKeySequence.StandardKey.Open, lambda: self._add(PickMode.ANY)),
+            (QKeySequence.StandardKey.Open, self._add),
             (QKeySequence("Ctrl++"), self._expand_all),
             (QKeySequence("Ctrl+="), self._expand_all),
             (QKeySequence("Ctrl+-"), self._collapse_all),
@@ -398,7 +394,7 @@ class MainWindow(QMainWindow):
         self._error_page.retint(palette.danger)
         self._filter_icon.setIcon(Icons.icon(Glyph.SEARCH, palette.muted))
         self._summary.refresh_button.setIcon(Icons.icon(Glyph.REFRESH, palette.text))
-        self._target_card.add_button.retint(palette.text)
+        self._target_card.add_button.setIcon(Icons.icon(Glyph.ADD, palette.text))
         self._target_card.set_targets(self._specs, palette)
         self._expand_button.setIcon(Icons.icon(Glyph.EXPAND, palette.text))
         self._tree.set_group_color(palette.group)
@@ -647,9 +643,9 @@ class MainWindow(QMainWindow):
         more = f" and {len(self._specs) - 1} more" if len(self._specs) > 1 else ""
         self.setWindowTitle(f"{name}{more} - {APP_NAME}")
 
-    def _add(self, mode: PickMode) -> None:
-        """Pick items and add them."""
-        paths = self._services.pick(mode, self)
+    def _add(self) -> None:
+        """Pick files and folders and add them."""
+        paths = self._services.pick(self)
         if paths:
             self.add_paths(paths)
 

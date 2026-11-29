@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import ctypes
+import getpass
+import os
+import subprocess
 import threading
 import time
 from collections.abc import Callable
@@ -10,8 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from unlatch.native.picker import FilePicker
-from unlatch.picking import PickMode
+from unlatch.native.picker import FilePicker, FolderView
 
 TITLE = "Add to Unlatch (test)"
 WM_CLOSE = 0x0010
@@ -19,6 +21,9 @@ WM_COMMAND = 0x0111
 WM_SETTEXT = 0x000C
 BM_CLICK = 0x00F5
 IDOK = 1
+ICACLS = str(
+    Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32" / "icacls.exe"
+)
 
 
 class Windows:
@@ -88,7 +93,10 @@ class Windows:
         return str(buffer.value)
 
 
-def run_picker(mode: PickMode, drive: Callable[[int], None]) -> list[str]:
+def run_picker(
+    drive: Callable[[int], None],
+    before_add: Callable[[FolderView], None] | None = None,
+) -> list[str]:
     """Show the picker while ``drive`` operates its window from another thread."""
     errors: list[Exception] = []
 
@@ -111,7 +119,7 @@ def run_picker(mode: PickMode, drive: Callable[[int], None]) -> list[str]:
 
     thread = threading.Thread(target=driver, daemon=True)
     thread.start()
-    result = FilePicker(TITLE).pick(mode)
+    result = FilePicker(TITLE, before_add).pick()
     thread.join(10)
     if errors:
         raise errors[0]
@@ -130,14 +138,45 @@ def type_name_and_accept(path: str) -> Callable[[int], None]:
     return drive
 
 
+def folder_button(dialog: int) -> int:
+    """The Add folder button."""
+    button = Windows.find(dialog, lambda w: Windows.text_of(w) == "Add folder")
+    assert button, "the Add folder button was not found"
+    return button
+
+
+def open_folder_then(
+    path: Path, *steps: Callable[[int], None]
+) -> Callable[[int], None]:
+    """Show ``path`` in the dialog, then run each step."""
+
+    def drive(dialog: int) -> None:
+        type_name_and_accept(str(path))(dialog)
+        time.sleep(1.0)  # Enter on a folder opens it
+        for step in steps:
+            step(dialog)
+
+    return drive
+
+
+def press_add_folder(dialog: int) -> None:
+    """Click Add folder."""
+    Windows.user32.PostMessageW(folder_button(dialog), BM_CLICK, None, None)
+
+
+def select_all(view: FolderView) -> None:
+    """Select every item the view lists."""
+    for index in range(view.item_count()):
+        view.select(index)
+
+
 class TestFilePicker:
     """The picker against the real Windows dialog."""
 
     def test_cancel_returns_nothing(self) -> None:
         """Closing the dialog adds nothing."""
         result = run_picker(
-            PickMode.ANY,
-            lambda dialog: Windows.user32.PostMessageW(dialog, WM_CLOSE, None, None),
+            lambda dialog: Windows.user32.PostMessageW(dialog, WM_CLOSE, None, None)
         )
 
         assert result == []
@@ -148,50 +187,99 @@ class TestFilePicker:
         if not page_file.exists():
             pytest.skip("this machine has no page file on C:")
 
-        result = run_picker(PickMode.ANY, type_name_and_accept(str(page_file)))
+        result = run_picker(type_name_and_accept(str(page_file)))
 
         assert [p.casefold() for p in result] == [r"c:\pagefile.sys"]
 
-    def test_add_this_folder_picks_the_folder_on_show(self, tmp_path: Path) -> None:
-        """The Add this folder button adds the folder the dialog is showing."""
-
-        def drive(dialog: int) -> None:
-            edit = Windows.find(dialog, lambda w: Windows.class_of(w) == "Edit")
-            Windows.user32.SendMessageW(
-                edit, WM_SETTEXT, None, ctypes.c_wchar_p(str(tmp_path))
-            )
-            Windows.user32.PostMessageW(dialog, WM_COMMAND, ctypes.c_void_p(IDOK), None)
-            time.sleep(1.0)  # Enter on a folder opens it
-            button = Windows.find(
-                dialog, lambda w: Windows.text_of(w) == "Add this folder"
-            )
-            assert button, "the Add this folder button was not found"
-            Windows.user32.PostMessageW(button, BM_CLICK, None, None)
-
-        result = run_picker(PickMode.ANY, drive)
+    def test_add_folder_with_nothing_selected_adds_the_folder_on_show(
+        self, tmp_path: Path
+    ) -> None:
+        """Add folder adds the folder being shown when nothing is selected."""
+        result = run_picker(open_folder_then(tmp_path, press_add_folder))
 
         assert [p.casefold() for p in result] == [str(tmp_path).casefold()]
 
-    def test_folder_mode_returns_the_folder(self, tmp_path: Path) -> None:
-        """Add folder picks exactly one folder."""
+    def test_add_folder_adds_every_selected_folder(self, tmp_path: Path) -> None:
+        """Several selected folders are added together."""
+        for name in ("alpha", "beta"):
+            (tmp_path / name).mkdir()
 
-        def drive(dialog: int) -> None:
-            # Entering a path opens that folder; accepting again selects it
-            type_name_and_accept(str(tmp_path))(dialog)
-            time.sleep(1.0)
-            Windows.user32.PostMessageW(dialog, WM_COMMAND, ctypes.c_void_p(IDOK), None)
+        result = run_picker(open_folder_then(tmp_path, press_add_folder), select_all)
 
-        result = run_picker(PickMode.FOLDER, drive)
+        assert sorted(p.casefold() for p in result) == [
+            str(tmp_path / "alpha").casefold(),
+            str(tmp_path / "beta").casefold(),
+        ]
 
-        assert [p.casefold() for p in result] == [str(tmp_path).casefold()]
+    def test_add_folder_adds_a_folder_that_cannot_be_listed(
+        self, tmp_path: Path
+    ) -> None:
+        """A folder you may not open is added by selecting it from its parent."""
+        locked = tmp_path / "locked"
+        locked.mkdir()
+        user = getpass.getuser()
+        subprocess.run(
+            [ICACLS, str(locked), "/deny", f"{user}:(RD)"],
+            check=True,
+            capture_output=True,
+        )
+        try:
+            with pytest.raises(PermissionError):
+                list(locked.iterdir())
 
-    def test_options_match_each_mode(self) -> None:
-        """Every mode is share-aware; only folder mode picks folders."""
-        any_mode = FilePicker.options(PickMode.ANY)
-        folder_mode = FilePicker.options(PickMode.FOLDER)
+            result = run_picker(
+                open_folder_then(tmp_path, press_add_folder), select_all
+            )
+        finally:
+            subprocess.run(
+                [ICACLS, str(locked), "/remove:d", user],
+                check=True,
+                capture_output=True,
+            )
 
-        assert any_mode & 0x4000, "FOS_SHAREAWARE"
-        assert folder_mode & 0x4000, "FOS_SHAREAWARE"
-        assert any_mode & 0x200, "FOS_ALLOWMULTISELECT"
-        assert folder_mode & 0x20, "FOS_PICKFOLDERS"
-        assert not any_mode & 0x20
+        assert [p.casefold() for p in result] == [str(locked).casefold()]
+
+    def test_add_folder_is_greyed_out_while_a_file_is_selected(
+        self, tmp_path: Path
+    ) -> None:
+        """A selection with a file in it disables Add folder and adds nothing."""
+        (tmp_path / "alpha").mkdir()
+        (tmp_path / "notes.txt").write_text("x", encoding="utf-8")
+        enabled: list[bool] = []
+
+        def check_then_close(dialog: int) -> None:
+            time.sleep(0.5)
+            enabled.append(bool(Windows.user32.IsWindowEnabled(folder_button(dialog))))
+            Windows.user32.PostMessageW(dialog, WM_CLOSE, None, None)
+
+        result = run_picker(
+            open_folder_then(tmp_path, press_add_folder, check_then_close), select_all
+        )
+
+        assert result == []
+        assert enabled == [False]
+
+    def test_add_folder_is_greyed_out_on_this_pc(self) -> None:
+        """This PC with nothing selected has no folder path: Add folder is off."""
+        enabled: list[bool] = []
+
+        def check_then_close(dialog: int) -> None:
+            time.sleep(0.5)
+            enabled.append(bool(Windows.user32.IsWindowEnabled(folder_button(dialog))))
+            Windows.user32.PostMessageW(dialog, WM_CLOSE, None, None)
+
+        result = run_picker(
+            open_folder_then(
+                Path("shell:MyComputerFolder"), press_add_folder, check_then_close
+            ),
+            FolderView.clear_selection,
+        )
+
+        assert result == []
+        assert enabled == [False]
+
+    def test_options_allow_several_items_and_open_files(self) -> None:
+        """The picker is share-aware and takes several items."""
+        assert FilePicker.OPTIONS & 0x4000, "FOS_SHAREAWARE"
+        assert FilePicker.OPTIONS & 0x200, "FOS_ALLOWMULTISELECT"
+        assert not FilePicker.OPTIONS & 0x20, "files and folders, not folders only"

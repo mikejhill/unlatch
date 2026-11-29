@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/mikejhill/unlatch/compare/v0.7.1...v0.8.0) (2026-11-29)
+
+
+### Features
+
+* add selected folders from the one picker ([#33](https://github.com/mikejhill/unlatch/issues/33)) ([eae196c](https://github.com/mikejhill/unlatch/commit/eae196c942ca403bde39fa0c0ff0e40b489f4b90))
+
 ## [0.7.1](https://github.com/mikejhill/unlatch/compare/v0.7.0...v0.7.1) (2026-11-29)
 
 

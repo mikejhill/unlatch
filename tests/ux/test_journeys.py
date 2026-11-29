@@ -38,10 +38,8 @@ from unlatch.gui.icons import Glyph
 from unlatch.gui.results import ResultsTree
 from unlatch.gui.targets import ChipStrip
 from unlatch.gui.theme import DARK, LIGHT
-from unlatch.gui.widgets import SplitButton
 from unlatch.gui.window import MainWindow, Page, WindowServices
 from unlatch.models import ScanReport
-from unlatch.picking import PickMode
 
 pytestmark = pytest.mark.ux
 
@@ -82,8 +80,8 @@ class Machine:
     gate: threading.Event | None = None
     relaunched: list[tuple[str, ...]] = field(default_factory=list)
     refuse_relaunch: bool = False
-    picks: dict[PickMode, list[str]] = field(default_factory=dict)
-    pick_calls: list[PickMode] = field(default_factory=list)
+    picks: list[str] = field(default_factory=list)
+    pick_calls: int = 0
 
     def scan(self, specs: Sequence[TargetSpec]) -> ScanReport:
         """Scan with the real finder, optionally waiting on the gate first."""
@@ -125,11 +123,11 @@ class Machine:
             pick=self.pick,
         )
 
-    def pick(self, mode: PickMode, parent: QWidget) -> list[str]:
+    def pick(self, parent: QWidget) -> list[str]:
         """Answer a picker request from ``picks``."""
         del parent
-        self.pick_calls.append(mode)
-        return list(self.picks.get(mode, []))
+        self.pick_calls += 1
+        return list(self.picks)
 
 
 @dataclass
@@ -539,14 +537,14 @@ class TestVisualJourneys:
         assert window.status_glyph is Glyph.UNLOCKED
 
     def test_empty_window_offers_add_buttons(self, window: MainWindow) -> None:
-        """UX-18: the empty state offers both ways to add, and nothing else."""
+        """UX-18: the empty state offers one Add button, and nothing else."""
         buttons = [
             button.text()
             for button in window.findChildren(QPushButton)
             if button.isVisible()
         ]
 
-        assert buttons == ["Add files or a folder…", "Add folder…"]
+        assert buttons == ["Add files or folders…"]
 
     def test_follows_windows_color_scheme(
         self, qtbot: QtBot, window: MainWindow
@@ -597,67 +595,35 @@ class TestVisualJourneys:
         assert window.headline == "report.docx is held by 2 processes."
 
 
-class TestAddButton:
-    """The Add control is a split button."""
+FREE = r"C:\free\notes.docx"
 
-    def test_main_part_adds_files_or_a_folder(
+
+class TestAddButton:
+    """The Add control opens the one picker."""
+
+    def test_add_opens_the_picker_for_files_and_folders(
         self, qtbot: QtBot, window: MainWindow, machine: Machine
     ) -> None:
-        """UX-21: the main part opens one picker for files or a folder."""
-        open_on(qtbot, window, r"C:\free\notes.docx")
-        machine.picks[PickMode.ANY] = [FILE]
-        split = window.findChild(SplitButton)
-        assert split is not None
+        """UX-21: Add opens one picker, whose choices are added."""
+        open_on(qtbot, window, FREE)
+        machine.picks = [FILE]
+        button = window.findChild(QPushButton, "addTargets")
+        assert button is not None
 
         with qtbot.waitSignal(window.report_shown, timeout=SCAN_MS):
-            qtbot.mouseClick(split.main, Qt.MouseButton.LeftButton)
+            qtbot.mouseClick(button, Qt.MouseButton.LeftButton)
 
-        assert window.targets == (r"C:\free\notes.docx", FILE)
-        assert machine.pick_calls == [PickMode.ANY]
+        assert button.text() == "Add…"
+        assert window.targets == (FREE, FILE)
+        assert machine.pick_calls == 1
 
-    @pytest.mark.parametrize("open_with", ["click", "alt+down"])
-    def test_chevron_opens_menu_of_add_choices(
-        self,
-        qtbot: QtBot,
-        window: MainWindow,
-        monkeypatch: pytest.MonkeyPatch,
-        open_with: str,
+    def test_ctrl_o_opens_the_picker(
+        self, qtbot: QtBot, window: MainWindow, machine: Machine
     ) -> None:
-        """UX-21: the chevron, or Alt+Down, offers files and folders below it."""
-        open_on(qtbot, window, r"C:\free\notes.docx")
-        split = window.findChild(SplitButton)
-        assert split is not None
-        shown: list[tuple[list[str], QPoint]] = []
-        monkeypatch.setattr(
-            split.menu,
-            "exec",
-            lambda point: shown.append(
-                ([a.text() for a in split.menu.actions()], point)
-            ),
-        )
+        """UX-21: Ctrl+O opens the same picker."""
+        qtbot.keyClick(window, Qt.Key.Key_O, Qt.KeyboardModifier.ControlModifier)
 
-        if open_with == "click":
-            qtbot.mouseClick(split.chevron, Qt.MouseButton.LeftButton)
-        else:
-            split.main.setFocus()
-            qtbot.keyClick(split, Qt.Key.Key_Down, Qt.KeyboardModifier.AltModifier)
-
-        assert len(shown) == 1
-        actions, point = shown[0]
-        assert actions == ["Add &files…", "Add f&older…"]
-        assert point == split.mapToGlobal(QPoint(0, split.height()))
-
-    def test_parts_are_separate_click_targets(
-        self, qtbot: QtBot, window: MainWindow
-    ) -> None:
-        """UX-21: the two parts are distinct buttons with their own names."""
-        open_on(qtbot, window, FILE)
-        split = window.findChild(SplitButton)
-        assert split is not None
-
-        assert split.main.text() == "Add…"
-        assert split.chevron.accessibleName() == "More add options"
-        assert split.main.geometry().right() < split.chevron.geometry().left()
+        assert machine.pick_calls == 1
 
 
 class TestRoundTwo:

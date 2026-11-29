@@ -24,10 +24,10 @@ behavior.
 | UX-15 | Ctrl+C copies the selected rows as text (or the whole report when nothing is selected). | `test_copy_details` |
 | UX-16 | The title names the first target and how many more there are. | `test_title_names_targets` |
 | UX-17 | A status icon beside the answer shows the outcome at a glance: a closed lock when held, an open lock when free. | `test_answer_icon_matches_the_outcome`, `test_free_target_shows_open_lock` |
-| UX-18 | With nothing to check, the window shows only the invitation and the two ways to add files or folders. | `test_empty_window_offers_add_buttons` |
+| UX-18 | With nothing to check, the window shows only the invitation and one Add files or folders button. | `test_empty_window_offers_add_buttons` |
 | UX-19 | The window follows Windows' light or dark app mode, including when it changes while open. | `test_follows_windows_color_scheme` |
 | UX-20 | A failed check explains why and offers Try again, without repeating the message. | `test_failed_check_offers_retry` |
-| UX-21 | Add is a split button: the main part opens one picker for files or a folder (Add this folder); a separate chevron (or Alt+Down) offers Add files or Add folder. A divider marks the two click targets. | `test_main_part_adds_files_or_a_folder`, `test_chevron_opens_menu_of_add_choices`, `test_parts_are_separate_click_targets` |
+| UX-21 | Add (or Ctrl+O) opens one picker for files and folders. Its Add folder button adds every selected folder, or the folder on show when nothing is selected, so folders whose contents cannot be listed are added by selecting them; it is greyed out while a file is selected, or while a place with no folder path (This PC) is on show with nothing selected. | `test_add_opens_the_picker_for_files_and_folders`, `test_ctrl_o_opens_the_picker`, `tests/e2e/test_picker.py` |
 | UX-22 | A selected or hovered row is one continuous band across every column and the branch area, and its expand chevron stays visible. | `test_selection_is_one_band` |
 | UX-23 | End process acts on the process behind the selection; when a hold is selected, its process row is lightly highlighted so it is clear which process End acts on. | `test_holding_process_is_highlighted_with_its_holds` |
 | UX-24 | Several processes can be selected (Ctrl or Shift); the button then reads "End processes (N)" and ends them after one confirmation that lists them. | `test_ends_several_selected_processes` |

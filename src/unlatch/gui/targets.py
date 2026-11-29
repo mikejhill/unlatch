@@ -22,9 +22,8 @@ from PySide6.QtWidgets import (
 from unlatch.core.matching import TargetSpec
 from unlatch.gui.icons import Glyph, Icons
 from unlatch.gui.theme import Palette
-from unlatch.gui.widgets import Card, SplitButton
+from unlatch.gui.widgets import Card
 from unlatch.output import ReportFormatter
-from unlatch.picking import PickMode
 
 ICON_SIZE = 24
 
@@ -177,7 +176,7 @@ class ChipStrip(QWidget):
 class TargetCard(Card):
     """Shows the targets; adds, removes, and clears them."""
 
-    add_requested = Signal(object)  # PickMode
+    add_requested = Signal()
     remove_requested = Signal(int)  # index into the targets
     clear_requested = Signal()
 
@@ -205,14 +204,12 @@ class TargetCard(Card):
         self.chips = ChipStrip(self)
         self.chips.removed.connect(self.remove_requested.emit)
         row.addWidget(self.chips, 1)
-        menu = QMenu(self)
-        menu.addAction("Add &files…", lambda: self.add_requested.emit(PickMode.FILES))
-        menu.addAction("Add f&older…", lambda: self.add_requested.emit(PickMode.FOLDER))
-        self.add_button = SplitButton("Add…", menu, self)
-        self.add_button.main.setToolTip("Add files, or a folder with Add this folder")
-        self.add_button.main.clicked.connect(
-            lambda: self.add_requested.emit(PickMode.ANY)
+        self.add_button = QPushButton("Add…", self)
+        self.add_button.setObjectName("addTargets")
+        self.add_button.setToolTip(
+            "Add files, or folders with Add folder in the picker (Ctrl+O)"
         )
+        self.add_button.clicked.connect(self.add_requested.emit)
         row.addWidget(self.add_button)
         self.clear_button = QPushButton("Clear", self)
         self.clear_button.setObjectName("removeTargets")

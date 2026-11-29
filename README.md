@@ -105,8 +105,10 @@ Unlatch records every registry location any version has used, so `install` and
 | End every holder | `unlatch kill C:\path\file.txt` (asks first; `--yes` to skip) |
 | Close the blocking handles only | `unlatch release C:\path\file.txt` (asks first) |
 
-In the window, **Add…** opens one picker for files or a folder (use **Add this
-folder** for the folder you are in), or drop files and folders onto the window.
+In the window, **Add…** opens one picker for files and folders, or drop files
+and folders onto the window. In the picker, **Add folder** adds the selected
+folders, or the folder you are in when nothing is selected; select a folder you
+cannot open (such as another user's profile) to add it.
 Select one or more rows (Ctrl or Shift) and press **Delete** to end the
 processes that hold them. **F5** checks again, **Ctrl+F** filters, **Ctrl+C**
 copies the selected rows, and **Ctrl+Plus** or **Ctrl+Minus** expands or

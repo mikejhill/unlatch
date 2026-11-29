@@ -44,6 +44,7 @@ behavior.
 | UX-35 | Each handle row shows its handle value and what it may do ("Read, write"), so handles on the same path are told apart; hovering a hold or Copy details gives the full access mask, every right, and what Windows does not reveal. | `test_hold_rows_show_handle_value_and_access`, `test_copy_details_copies_everything_known` |
 | UX-36 | Close handle says what it does and what it risks, in the menu tooltip and in the confirmation, which names the handle, path, and process. | `test_close_handle_explains_what_happens` |
 | UX-37 | At the minimum window width, the headline, counts, and hidden-process note stay on one line each and end in an ellipsis when cut, with the full text in the tooltip; nothing is clipped. | `test_narrow_window_cuts_text_cleanly` |
+| UX-38 | The window appears quickly after a launch from Explorer: psutil and the native scan layer load on the first scan's worker thread, after the window shows, and launch to visible window stays within budget. | `test_window_start_defers_heavy_modules`, `test_window_appears_within_budget` |
 
 ## Visual Design
 

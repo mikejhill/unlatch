@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QMenu,
     QPushButton,
     QSizePolicy,
-    QStyle,
     QVBoxLayout,
     QWidget,
 )
@@ -161,9 +160,6 @@ class SummaryCard(Card):
         row.addWidget(self.banner_text, 1)
         self.elevate_button = QPushButton("Restart as administrator", banner)
         self.elevate_button.setObjectName("elevate")
-        self.elevate_button.setIcon(
-            self.style().standardIcon(QStyle.StandardPixmap.SP_VistaShield)
-        )
         self.elevate_button.setToolTip(
             "Open Unlatch again with administrator rights (Windows asks first), "
             "so it can check every process"
@@ -191,6 +187,7 @@ class SummaryCard(Card):
     def retint(self, palette: Palette) -> None:
         """Re-draw the icons for a new palette."""
         self.shield.show_glyph(Glyph.SHIELD, palette.muted)
+        self.elevate_button.setIcon(Icons.icon(Glyph.SHIELD, palette.accent))
         self.icon.show_glyph(self.icon.glyph, self._tone(self.icon.glyph, palette))
 
     @staticmethod

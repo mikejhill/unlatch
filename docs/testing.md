@@ -13,7 +13,7 @@ commands.
 | Property | `tests/unit/test_properties.py` | Any OS | Invariants over generated paths and handle tables ([Hypothesis](https://hypothesis.readthedocs.io/)) |
 | Integration | `tests/integration` | Windows | Real handle enumeration, handle closing, module and image detection, process control, registry entries, and target resolution against child processes |
 | End to end | `tests/e2e` | Windows | The `unlatch` command in a separate process, the window ending a real process, and the single-instance channel between real processes |
-| Performance | `tests/perf` | Windows | Budgets for decoding a 2-million-handle table, matching 200,000 paths, and whole scans |
+| Performance | `tests/perf` | Windows | Budgets for decoding a 2-million-handle table, matching 200,000 paths, whole scans, and launch to visible window; a check that the scan engine is not loaded before the window shows |
 | UX | `tests/ux` | Any OS (offscreen on Linux) | Each row of the [UX contract](design/ux-contract.md), driving real widgets over a fake machine |
 | Mutation | `tests/unit` under mutmut | Linux | That the unit tests notice small changes to the portable core |
 

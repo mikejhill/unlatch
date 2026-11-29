@@ -3,4 +3,4 @@
 Kept as a literal so start-up does not pay for importlib.metadata.
 """
 
-VERSION = "0.7.0"  # x-release-please-version
+VERSION = "0.7.1"  # x-release-please-version

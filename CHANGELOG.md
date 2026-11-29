@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/mikejhill/unlatch/compare/v0.7.0...v0.7.1) (2026-11-29)
+
+
+### Performance
+
+* show the window sooner after launch ([#31](https://github.com/mikejhill/unlatch/issues/31)) ([9d024fc](https://github.com/mikejhill/unlatch/commit/9d024fcfe34304bb2a73492efee152a9d32c7e9e))
+
 ## [0.7.0](https://github.com/mikejhill/unlatch/compare/v0.6.0...v0.7.0) (2026-11-29)
 
 

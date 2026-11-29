@@ -1,6 +1,6 @@
 [project]
 name = "unlatch"
-version = "0.7.0"
+version = "0.7.1"
 description = "See which processes hold a file or folder on Windows, and free it."
 readme = "README.md"
 license = "MIT"

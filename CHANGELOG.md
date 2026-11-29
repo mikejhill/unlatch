@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.0](https://github.com/mikejhill/unlatch/compare/v0.6.0...v0.7.0) (2026-11-29)
+
+
+### Features
+
+* show handle details and explain close handle ([#30](https://github.com/mikejhill/unlatch/issues/30)) ([c44724a](https://github.com/mikejhill/unlatch/commit/c44724abdf25f1fb3a38a66052d0f9cc1839aa59))
+
+
+### Documentation
+
+* add docs indexes, decision records, and baseline gitignore ([#26](https://github.com/mikejhill/unlatch/issues/26)) ([d3a280c](https://github.com/mikejhill/unlatch/commit/d3a280c01b5cb04129021d0e649e978d3871c1a3))
+
 ## [0.6.0](https://github.com/mikejhill/unlatch/compare/v0.5.1...v0.6.0) (2026-11-28)
 
 

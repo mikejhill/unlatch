@@ -31,6 +31,8 @@ jobs:
     name: Version and changelog
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    # Holds RELEASE_APP_PRIVATE_KEY; its branch policy releases it only to runs on main.
+    environment: main
     timeout-minutes: 10
     permissions:
       actions: write
@@ -41,10 +43,20 @@ jobs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
+      # Release identity: the owner's release App, so release PR events start every check.
+      - id: app-token
+        if: vars.RELEASE_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
       - id: release
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
       # Pull requests opened with GITHUB_TOKEN start no workflows, so the
@@ -56,7 +68,9 @@ jobs:
       - name: Run required checks on the release pull request
         if: steps.release.outputs.release_created != 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
+          # The App token makes the branch update start the PR's checks itself.
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+          HAS_APP_TOKEN: ${{ steps.app-token.outputs.token != '' }}
           CREATED_PR: ${{ steps.release.outputs.pr }}
         run: |
           # A pull request release-please just opened may not be searchable by
@@ -80,6 +94,8 @@ jobs:
             gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$number/update-branch" --silent
             sleep 10
           fi
+          # App-opened and App-updated pull requests run their own checks.
+          if [ "$HAS_APP_TOKEN" = true ]; then exit 0; fi
           # GitHub holds pull_request runs on bot-authored commits for approval.
           # Those runs are what code scanning merge protection evaluates, so
           # approve them; dispatch CI and CodeQL on the branch if none appear.

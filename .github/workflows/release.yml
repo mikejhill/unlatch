@@ -101,7 +101,7 @@ jobs:
           # label yet, so prefer its own output and retry the search briefly.
           pr=$(jq -c 'select(type == "object") | {number, headRefName: .headBranchName}' \
             <<< "${CREATED_PR:-null}" 2>/dev/null || true)
-          for attempt in 1 2 3 4 5 6; do
+          for _ in 1 2 3 4 5 6; do
             if [ -n "$pr" ]; then break; fi
             pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open \
               --label "autorelease: pending" --json number,headRefName --jq '.[0] // empty')

@@ -22,6 +22,9 @@ on:
 permissions:
   contents: read
 
+env:
+  RELEASE_IDENTITY: app
+
 concurrency:
   group: release
   cancel-in-progress: false
@@ -35,7 +38,6 @@ jobs:
     environment: main
     timeout-minutes: 10
     permissions:
-      actions: write
       contents: write
       pull-requests: write
       issues: write
@@ -45,7 +47,7 @@ jobs:
     steps:
       # Release identity: the owner's release App, so release PR events start every check.
       - id: app-token
-        if: vars.RELEASE_APP_CLIENT_ID != ''
+        if: env.RELEASE_IDENTITY == 'app'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
@@ -53,31 +55,53 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
           permission-issues: write
+      # Exactly the declared credential is available: the token chains below
+      # then always resolve to it, and GITHUB_TOKEN is used only when declared.
+      - name: Require the release identity
+        env:
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          PAT: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        run: |
+          case "$RELEASE_IDENTITY" in
+            app)
+              if [ -z "$APP_TOKEN" ]; then
+                echo "::error::release App not configured: set repository variable RELEASE_APP_CLIENT_ID and secret RELEASE_APP_PRIVATE_KEY in environment main"
+                exit 1
+              fi ;;
+            pat)
+              if [ -z "$PAT" ]; then
+                echo "::error::RELEASE_PLEASE_TOKEN not configured: store it as a secret in environment main"
+                exit 1
+              fi ;;
+            github-token)
+              if [ -n "$PAT" ]; then
+                echo "::error::RELEASE_PLEASE_TOKEN is set; declare RELEASE_IDENTITY pat or delete the secret"
+                exit 1
+              fi ;;
+            *)
+              echo "::error::RELEASE_IDENTITY must be app, pat, or github-token"
+              exit 1 ;;
+          esac
       - id: release
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
-          token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
-      # Pull requests opened with GITHUB_TOKEN start no workflows, so the
-      # release pull request would never get its required checks. Run CI and
-      # CodeQL on its branch; their results attach to its head commit.
       # A push that changes nothing releasable leaves the release pull request
       # on an older main, where its checks may predate a fix. Bring it up to
-      # date with main first, then check its newest head.
-      - name: Run required checks on the release pull request
+      # date with main; the App-made branch update starts the PR's checks itself.
+      - name: Bring the release pull request up to date
         if: steps.release.outputs.release_created != 'true'
         env:
-          # The App token makes the branch update start the PR's checks itself.
-          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
-          HAS_APP_TOKEN: ${{ steps.app-token.outputs.token != '' }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
           CREATED_PR: ${{ steps.release.outputs.pr }}
         run: |
           # A pull request release-please just opened may not be searchable by
           # label yet, so prefer its own output and retry the search briefly.
           pr=$(jq -c 'select(type == "object") | {number, headRefName: .headBranchName}' \
             <<< "${CREATED_PR:-null}" 2>/dev/null || true)
-          for attempt in 1 2 3 4 5 6; do
+          for _ in 1 2 3 4 5 6; do
             if [ -n "$pr" ]; then break; fi
             pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open \
               --label "autorelease: pending" --json number,headRefName --jq '.[0] // empty')
@@ -94,39 +118,17 @@ jobs:
             gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$number/update-branch" --silent
             sleep 10
           fi
-          # App-opened and App-updated pull requests run their own checks.
-          if [ "$HAS_APP_TOKEN" = true ]; then exit 0; fi
-          # GitHub holds pull_request runs on bot-authored commits for approval.
-          # Those runs are what code scanning merge protection evaluates, so
-          # approve them; dispatch CI and CodeQL on the branch if none appear.
-          sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq '.head.sha')
-          for attempt in $(seq 1 18); do
-            ids=$(gh run list --repo "$GITHUB_REPOSITORY" --commit "$sha" --event pull_request \
-              --status action_required --json databaseId --jq '.[].databaseId')
-            if [ -n "$ids" ]; then
-              for id in $ids; do
-                gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/approve" --silent
-                echo "Approved run $id"
-              done
-              exit 0
-            fi
-            echo "Waiting for pull request runs (attempt $attempt)"
-            sleep 10
-          done
-          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
-          gh workflow run codeql.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
       # Opt-in: the release PR merges itself, as the release App, once its required
       # checks pass. A merge made with GITHUB_TOKEN would not start this workflow, so
-      # nothing would build the release; without the App this step only warns.
+      # nothing would build the release.
       - name: Arm auto-merge on the release PR
-        if: vars.RELEASE_AUTO_MERGE == 'true'
+        if: vars.RELEASE_AUTO_MERGE == 'true' && env.RELEASE_IDENTITY != 'github-token'
         # Optional: a failure here must not fail the job that gates this run's release.
         continue-on-error: true
         env:
           BOT_TOKEN: ${{ steps.app-token.outputs.token }}
           PR_JSON: ${{ steps.release.outputs.pr }}
         run: |
-          [ -z "$BOT_TOKEN" ] && { echo "::warning::RELEASE_AUTO_MERGE needs the release App"; exit 0; }
           export GH_TOKEN=$BOT_TOKEN
           repo=$GITHUB_REPOSITORY
           # Only the PR Release Please reported in this run; never guess.

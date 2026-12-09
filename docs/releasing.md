@@ -11,9 +11,12 @@ computed from [Conventional Commits](https://www.conventionalcommits.org/) on
    **CI passed** check and CodeQL results are green.
 2. On every push to `main`, the **Release** workflow opens or updates a release
    pull request titled `chore: release X.Y.Z`. It bumps the version in
-   `pyproject.toml` and `uv.lock` and updates `CHANGELOG.md`, then starts CI
-   and CodeQL on the release branch so the pull request gets its required
-   checks.
+   `pyproject.toml` and `uv.lock` and updates `CHANGELOG.md`. The workflow
+   acts as the owner's release App (repository variable
+   `RELEASE_APP_CLIENT_ID`, secret `RELEASE_APP_PRIVATE_KEY` in the `main`
+   environment), so the pull request's own events start its required checks.
+   The App is required: without it the Release job fails with "release App not
+   configured".
 3. Merging the release pull request tags `vX.Y.Z` and creates the GitHub
    release. The workflow then builds the sdist and wheel once from the tag,
    checks that the version matches, installs the wheel and verifies it detects

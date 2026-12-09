@@ -53,10 +53,12 @@ rebuild and attach its files:
 gh workflow run release.yml --ref vX.Y.Z
 ```
 
-This never creates a tag or a release; version tags are immutable. It works
-only for tags whose `release.yml` has the `tags: ['v*']` trigger; a dispatch on
-an older tag runs that tag's legacy workflow, so ship a new patch release
-instead. If the build failed because of the tagged source, fix it on `main`
+This never creates a tag or a release; version tags are immutable. A dispatch
+runs the `release.yml` stored at the tag, so this command works only for tags
+whose `release.yml` has the `tags: ['v*']` trigger. Tags `v0.2.0` through
+`v0.8.0` carry the older workflow, which needs its `tag` input:
+`gh workflow run release.yml --ref vX.Y.Z -f tag=vX.Y.Z`. For `v0.1.0`, ship a
+new patch release instead. If the build failed because of the tagged source, fix it on `main`
 with a `fix:` commit and ship the next patch release.
 
 ## Repository Setup

@@ -191,7 +191,7 @@ jobs:
         with:
           persist-credentials: false
           # Exactly the commit the tag points at, which provenance names.
-          ref: ${{ needs.target.outputs.sha }}
+          ref: ${{ github.sha }}
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - name: Build sdist and wheel
         run: uv build

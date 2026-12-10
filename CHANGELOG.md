@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1](https://github.com/mikejhill/unlatch/compare/v0.8.0...v0.8.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **release:** check out the tag run's own commit ([#42](https://github.com/mikejhill/unlatch/issues/42)) ([84bbb0a](https://github.com/mikejhill/unlatch/commit/84bbb0ab6c00340b434da4d1f9f4a680ffca2ead))
+
 ## [0.8.0](https://github.com/mikejhill/unlatch/compare/v0.7.1...v0.8.0) (2026-11-29)
 
 

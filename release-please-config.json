@@ -69,5 +69,6 @@
       "section": "Miscellaneous",
       "hidden": true
     }
-  ]
+  ],
+  "always-update": true
 }

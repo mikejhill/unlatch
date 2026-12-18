@@ -39,7 +39,7 @@ from unlatch.gui.results import ResultsTree
 from unlatch.gui.targets import ChipStrip
 from unlatch.gui.theme import DARK, LIGHT
 from unlatch.gui.window import MainWindow, Page, WindowServices
-from unlatch.models import ScanReport
+from unlatch.models import ProcessDetails, ScanReport
 
 pytestmark = pytest.mark.ux
 
@@ -54,6 +54,7 @@ class RecordingPrompts:
     answer: bool = True
     questions: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    shown: list[tuple[str, list[tuple[str, str]]]] = field(default_factory=list)
 
     def confirm(self, parent: QWidget, title: str, text: str, action: str) -> bool:
         """Record the question and return the scripted answer."""
@@ -65,6 +66,13 @@ class RecordingPrompts:
         """Record the error."""
         del parent, title
         self.errors.append(text)
+
+    def details(
+        self, parent: QWidget, title: str, rows: Sequence[tuple[str, str]]
+    ) -> None:
+        """Record the details shown."""
+        del parent
+        self.shown.append((title, list(rows)))
 
 
 @dataclass
@@ -468,7 +476,7 @@ class TestJourneys:
         with qtbot.waitSignal(window.report_shown, timeout=SCAN_MS):
             menu["Close its handles (advanced)…"].trigger()
 
-        assert module_menu["Close its handles (advanced)…"] is False
+        assert module_menu["Close handles: it holds no open handles"] is False
         assert (
             "may lose unsaved work, damage the file, or crash"
             in (machine.prompts.questions[0])
@@ -921,6 +929,66 @@ class TestRoundFive:
         assert (title, button) == ("Close handle", "Close handle")
         assert text.startswith(f"Close handle 0x40 on {FILE} in WINWORD.EXE")
         assert "Ending the process is the safer choice." in text
+
+    def test_unavailable_close_handle_says_why(
+        self, qtbot: QtBot, window: MainWindow
+    ) -> None:
+        """UX-39: Close handle on a module or program file names the reason."""
+        open_on(qtbot, window, FILE)
+        select_first_hold(window, 200)
+        menu = window.context_menu(column=4)
+        actions = {a.text(): a for a in menu.actions()}
+
+        action = actions["Close handle: not possible for a loaded module"]
+
+        assert "Close this handle (advanced)…" not in actions
+        assert not action.isEnabled()
+        assert menu.toolTipsVisible()
+        assert "has no handle to close" in action.toolTip()
+        assert "End the process to free it." in action.toolTip()
+
+    def test_process_details_show_command_line_and_more(
+        self, qtbot: QtBot, window: MainWindow, machine: Machine
+    ) -> None:
+        """UX-40: a process's details show in its tooltip, a dialog, and a copy."""
+        machine.processes.details[100] = ProcessDetails(
+            command_line=r'WINWORD.EXE "C:\work\report.docx"',
+            working_dir=r"C:\work",
+            parent_pid=4,
+            parent_name="explorer.exe",
+        )
+        open_on(qtbot, window, FILE)
+        select_process(window, 100)
+        item = window.tree.currentItem()
+        assert item is not None
+        menu = {a.text(): a for a in window.context_menu(column=1).actions()}
+
+        menu["Process details…"].trigger()
+        menu["Copy details"].trigger()
+
+        title, rows = machine.prompts.shown[0]
+        facts = dict(rows)
+        assert title == "WINWORD.EXE (PID 100) - Details"
+        assert facts["Command Line"] == r'WINWORD.EXE "C:\work\report.docx"'
+        assert facts["Working Folder"] == r"C:\work"
+        assert facts["Parent"] == "explorer.exe (PID 4)"
+        assert "Command Line: WINWORD.EXE" in item.toolTip(2)
+        copied = QGuiApplication.clipboard().text()
+        assert copied.startswith("Process: WINWORD.EXE (PID 100)\n"), copied
+        assert r"Working Folder: C:\work" in copied
+
+    def test_alt_enter_opens_process_details(
+        self, qtbot: QtBot, window: MainWindow, machine: Machine
+    ) -> None:
+        """UX-40: Alt+Enter opens the details of the selected process."""
+        open_on(qtbot, window, FILE)
+        select_first_hold(window, 100)
+
+        qtbot.keyClick(window.tree, Qt.Key.Key_Return, Qt.KeyboardModifier.AltModifier)
+
+        assert [title for title, _ in machine.prompts.shown] == [
+            "WINWORD.EXE (PID 100) - Details"
+        ]
 
     def test_narrow_window_cuts_text_cleanly(
         self, qtbot: QtBot, window: MainWindow

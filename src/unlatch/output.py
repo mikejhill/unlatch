@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 
 from unlatch.core.access import FileAccess
 from unlatch.core.actions import ActionSummary
@@ -61,6 +62,58 @@ class ReportFormatter:
         if process.identity.user is not None:
             details.append(process.identity.user)
         return f"{process.name} ({', '.join(details)})"
+
+    @staticmethod
+    def memory_text(size: int) -> str:
+        """A byte count in the units Task Manager uses, such as ``12.3 MB``."""
+        value = float(size)
+        for unit in ("bytes", "KB", "MB"):
+            if value < 1024:  # noqa: PLR2004 - binary unit step
+                return f"{size} bytes" if unit == "bytes" else f"{value:.1f} {unit}"
+            value /= 1024
+        return f"{value:.1f} GB"
+
+    @classmethod
+    def process_rows(cls, process: HoldingProcess) -> list[tuple[str, str]]:
+        """Labeled facts about a process, leaving out the ones Windows refused."""
+        identity, details = process.identity, process.details
+        parent = None
+        if details.parent_pid is not None:
+            parent = (
+                f"{details.parent_name} (PID {details.parent_pid})"
+                if details.parent_name is not None
+                else f"PID {details.parent_pid}"
+            )
+        started = (
+            datetime.fromtimestamp(identity.created, UTC)
+            .astimezone()
+            .strftime("%Y-%m-%d %H:%M:%S")
+            if identity.created is not None
+            else None
+        )
+        rows: list[tuple[str, str | int | None]] = [
+            ("Process", f"{identity.name} (PID {identity.pid})"),
+            ("Program", identity.exe),
+            ("Command Line", details.command_line),
+            ("Working Folder", details.working_dir),
+            ("User", identity.user),
+            ("Parent", parent),
+            ("Started", started),
+            ("Threads", details.threads),
+            ("Handles", details.handles),
+            (
+                "Memory",
+                cls.memory_text(details.memory) if details.memory is not None else None,
+            ),
+        ]
+        return [(label, str(value)) for label, value in rows if value is not None]
+
+    @classmethod
+    def process_details(cls, process: HoldingProcess) -> str:
+        """Everything Unlatch knows about a process, one fact per line."""
+        return "\n".join(
+            f"{label}: {value}" for label, value in cls.process_rows(process)
+        )
 
     @staticmethod
     def hold_facts(hold: Hold) -> str:

@@ -16,7 +16,7 @@ from tests.holder import INTERPRETER, Holder
 from unlatch.core.matching import TargetMatcher, TargetSpec
 from unlatch.engine import Engine
 from unlatch.exceptions import ActionError, TargetError
-from unlatch.models import HoldKind
+from unlatch.models import HoldKind, ProcessDetails
 from unlatch.native.elevation import Elevation
 from unlatch.native.modules import ModuleSource
 from unlatch.native.processes import PsutilProcesses
@@ -98,6 +98,27 @@ class TestPsutilProcesses:
 
         assert PsutilProcesses().identify(pid).name == f"PID {pid}"
         assert PsutilProcesses().current_identity(pid) is None
+
+    def test_describe_running_process(self, tmp_path: Path) -> None:
+        """A running child reports its command line, folder, and parent."""
+        with Holder(cwd=tmp_path) as holder:
+            result = PsutilProcesses().describe(holder.pid)
+
+        assert result.command_line is not None
+        assert "--cwd" in result.command_line
+        assert result.working_dir is not None
+        assert Path(result.working_dir).resolve() == tmp_path.resolve()
+        assert result.parent_pid == os.getpid()
+        assert result.parent_name is not None
+        assert (result.threads or 0) >= 1
+        assert (result.memory or 0) > 0
+
+    def test_describe_exited_process_is_empty(self) -> None:
+        """An exited PID has no details instead of an error."""
+        with Holder() as holder:
+            pid = holder.pid
+
+        assert PsutilProcesses().describe(pid) == ProcessDetails()
 
     def test_identify_protected_process(self) -> None:
         """A process whose details are denied still gets a usable identity."""

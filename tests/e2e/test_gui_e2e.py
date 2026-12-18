@@ -5,7 +5,7 @@ from __future__ import annotations
 import subprocess
 import sys
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 import pytest
@@ -36,6 +36,12 @@ class AlwaysYes:
         """Record the error."""
         del parent, title
         self.errors.append(text)
+
+    def details(
+        self, parent: QWidget, title: str, rows: Sequence[tuple[str, str]]
+    ) -> None:
+        """Ignore details."""
+        del parent, title, rows
 
 
 @pytest.fixture(scope="module")

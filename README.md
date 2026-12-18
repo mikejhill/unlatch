@@ -126,7 +126,14 @@ program had closed it, without telling the program. The item is then free
 unless something else holds it, but the program still thinks it is open: its
 next use of the handle fails, or reaches a different file if Windows reuses the
 number, so it may lose unsaved work, damage the file, or crash. Ending the
-process is the safer choice.
+process is the safer choice. A program file or a loaded module (DLL) has no
+handle to close: Windows maps it into the program's memory, so the menu says
+so and only ending the process frees it.
+
+Hover a process, or select it and press **Alt+Enter** (or right-click and pick
+**Process details**), to see its command line, working folder, parent process,
+start time, threads, handles, and memory. `unlatch scan --json` includes the
+same facts.
 
 ## Limits
 

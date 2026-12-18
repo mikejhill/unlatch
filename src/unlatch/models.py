@@ -72,11 +72,37 @@ class ProcessIdentity:
 
 
 @dataclass(frozen=True, slots=True)
+class ProcessDetails:
+    """Descriptive facts about a process; any field is None when Windows refuses."""
+
+    command_line: str | None = None
+    working_dir: str | None = None
+    parent_pid: int | None = None
+    parent_name: str | None = None
+    threads: int | None = None
+    handles: int | None = None
+    memory: int | None = None  # working set, in bytes
+
+    def to_dict(self) -> dict[str, object]:
+        """Return a JSON-ready representation."""
+        return {
+            "command_line": self.command_line,
+            "working_dir": self.working_dir,
+            "parent_pid": self.parent_pid,
+            "parent_name": self.parent_name,
+            "threads": self.threads,
+            "handles": self.handles,
+            "memory": self.memory,
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class HoldingProcess:
     """A process together with everything it holds among the targets."""
 
     identity: ProcessIdentity
     holds: tuple[Hold, ...]
+    details: ProcessDetails = field(default_factory=ProcessDetails)
 
     @property
     def pid(self) -> int:
@@ -102,6 +128,7 @@ class HoldingProcess:
             "exe": identity.exe,
             "user": identity.user,
             "created": identity.created,
+            **self.details.to_dict(),
             "holds": [hold.to_dict() for hold in self.holds],
         }
 

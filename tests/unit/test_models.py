@@ -6,8 +6,8 @@ import json
 
 import pytest
 
-from tests.builders import FILE, holding, report
-from unlatch.models import Hold, HoldKind, Target
+from tests.builders import FILE, holding, identity, report
+from unlatch.models import Hold, HoldingProcess, HoldKind, ProcessDetails, Target
 
 
 class TestHoldKind:
@@ -88,7 +88,30 @@ class TestHoldingProcess:
             "exe": r"C:\Program Files\App\app.exe",
             "user": r"PC\me",
             "created": 1000.0,
+            "command_line": None,
+            "working_dir": None,
+            "parent_pid": None,
+            "parent_name": None,
+            "threads": None,
+            "handles": None,
+            "memory": None,
             "holds": [{"path": FILE, "kind": "handle", "handle": 0x40, "access": None}],
+        }
+
+    def test_to_dict_includes_details(self) -> None:
+        """Command line, folder, parent, and resource use are serialized."""
+        details = ProcessDetails("app.exe /x", r"C:\work", 4, "explorer.exe", 3, 9, 512)
+
+        result = HoldingProcess(identity(), (), details).to_dict()
+
+        assert {k: result[k] for k in details.to_dict()} == {
+            "command_line": "app.exe /x",
+            "working_dir": r"C:\work",
+            "parent_pid": 4,
+            "parent_name": "explorer.exe",
+            "threads": 3,
+            "handles": 9,
+            "memory": 512,
         }
 
 

@@ -10,7 +10,9 @@ from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtWidgets import (
     QApplication,
     QLabel,
+    QLineEdit,
     QMessageBox,
+    QPlainTextEdit,
     QPushButton,
     QWidget,
 )
@@ -19,6 +21,7 @@ from pytestqt.qtbot import QtBot
 from tests.builders import FILE, report
 from unlatch.core.matching import TargetSpec
 from unlatch.exceptions import AppError
+from unlatch.gui.details import DetailsDialog
 from unlatch.gui.prompts import DialogPrompts
 from unlatch.gui.scanner import ScanController
 from unlatch.gui.window import MainWindow, Page, WindowServices
@@ -120,6 +123,42 @@ class TestDialogPrompts:
         self.press_later("OK")
 
         DialogPrompts().error(parent, "T", "Failed")
+
+    def test_details_dialog_shows_and_copies_every_fact(self, qtbot: QtBot) -> None:
+        """Details lists each fact in a read-only field and Copy copies them all."""
+        rows = [
+            ("Process", "app.exe (PID 1)"),
+            ("Command Line", "app.exe " + "x" * 300),
+        ]
+        dialog = DetailsDialog("Details", rows, None)
+        qtbot.addWidget(dialog)
+
+        dialog.copy()
+
+        fields = {w.accessibleName(): w for w in dialog.findChildren(QLineEdit)}
+        boxes = {w.accessibleName(): w for w in dialog.findChildren(QPlainTextEdit)}
+        assert fields["Process"].isReadOnly()
+        assert boxes["Command Line"].isReadOnly()
+        assert boxes["Command Line"].toPlainText() == rows[1][1]
+        assert QApplication.clipboard().text() == (
+            f"Process: app.exe (PID 1)\nCommand Line: {rows[1][1]}"
+        )
+
+    def test_details_closes(self, qtbot: QtBot) -> None:
+        """The details dialog closes from its Close button."""
+        parent = QWidget()
+        qtbot.addWidget(parent)
+
+        def close() -> None:
+            dialog = QApplication.activeModalWidget()
+            if not isinstance(dialog, DetailsDialog):
+                QTimer.singleShot(20, close)
+                return
+            dialog.reject()
+
+        QTimer.singleShot(20, close)
+
+        DialogPrompts().details(parent, "T", [("Process", "app.exe (PID 1)")])
 
 
 class NoActions:

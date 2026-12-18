@@ -22,10 +22,11 @@ from unlatch.gui.window import MainWindow, Page, WindowServices
 
 
 class AlwaysYes:
-    """Prompts that confirm everything and record errors."""
+    """Prompts that confirm everything and record errors and details."""
 
     def __init__(self) -> None:
         self.errors: list[str] = []
+        self.details_shown: list[str] = []
 
     def confirm(self, parent: QWidget, title: str, text: str, action: str) -> bool:
         """Confirm."""
@@ -40,8 +41,9 @@ class AlwaysYes:
     def details(
         self, parent: QWidget, title: str, rows: Sequence[tuple[str, str]]
     ) -> None:
-        """Ignore details."""
-        del parent, title, rows
+        """Record the details title."""
+        del parent, rows
+        self.details_shown.append(title)
 
 
 @pytest.fixture(scope="module")

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/mikejhill/unlatch/compare/v0.8.1...v0.9.0) (2026-12-18)
+
+
+### Features
+
+* show process details and why close handle is unavailable ([#49](https://github.com/mikejhill/unlatch/issues/49)) ([13dc25c](https://github.com/mikejhill/unlatch/commit/13dc25c8346f432608e306cf324d02d2a6eb4dc6))
+
 ## [0.8.1](https://github.com/mikejhill/unlatch/compare/v0.8.0...v0.8.1) (2026-12-10)
 
 

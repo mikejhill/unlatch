@@ -6,7 +6,7 @@ import itertools
 
 from tests.builders import FILE, FOLDER, FakeProcesses, FakeSource, identity, spec
 from unlatch.core.finder import LockFinder, SourceResult
-from unlatch.models import Hold, HoldKind, Target
+from unlatch.models import Hold, HoldKind, ProcessDetails, Target
 
 HANDLE = Hold(FILE, HoldKind.HANDLE, 0x40)
 MODULE = Hold(FILE, HoldKind.MODULE)
@@ -145,3 +145,17 @@ class TestLockFinder:
     def test_without_sources_reports_free(self) -> None:
         """A finder with no sources still produces a valid report."""
         assert make_finder().scan([spec()]).is_free is True
+
+
+class TestProcessDetails:
+    """The finder attaches descriptive details to each holding process."""
+
+    def test_details_come_from_the_directory(self) -> None:
+        """Each process carries what the directory describes for its PID."""
+        processes = FakeProcesses.of([identity(10)])
+        processes.details[10] = ProcessDetails(command_line="app.exe --x")
+        source = FakeSource(holds={10: [Hold(FILE, HoldKind.HANDLE, 1)]})
+
+        result = LockFinder([source], processes, elevated=lambda: True).scan([spec()])
+
+        assert result.processes[0].details.command_line == "app.exe --x"

@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 
-from tests.builders import FILE, FOLDER, holding, report
+from tests.builders import FILE, FOLDER, holding, identity, report
 from unlatch.core.actions import ActionSummary
-from unlatch.models import Hold, HoldKind, Target
+from unlatch.models import Hold, HoldingProcess, HoldKind, ProcessDetails, Target
 from unlatch.output import ReportFormatter
 
 
@@ -221,3 +222,83 @@ class TestHoldDetails:
 
         assert "Program file of app.exe" in details
         assert "only ending the process frees it" in details
+
+
+class TestProcessDetails:
+    """Labeled facts about a process."""
+
+    @staticmethod
+    def full() -> HoldingProcess:
+        """A process with every fact known."""
+        details = ProcessDetails(
+            command_line='app.exe "a b"',
+            working_dir=r"C:\work",
+            parent_pid=4,
+            parent_name="explorer.exe",
+            threads=3,
+            handles=9,
+            memory=5 * 1024 * 1024,
+        )
+        return HoldingProcess(identity(), (), details)
+
+    def test_rows_list_every_known_fact_in_order(self) -> None:
+        """Rows name the process, program, command line, and the rest in order."""
+        started = (
+            datetime.fromtimestamp(1000.0, UTC)
+            .astimezone()
+            .strftime("%Y-%m-%d %H:%M:%S")
+        )
+
+        result = ReportFormatter.process_rows(self.full())
+
+        assert result == [
+            ("Process", "app.exe (PID 100)"),
+            ("Program", r"C:\Program Files\App\app.exe"),
+            ("Command Line", 'app.exe "a b"'),
+            ("Working Folder", r"C:\work"),
+            ("User", r"PC\me"),
+            ("Parent", "explorer.exe (PID 4)"),
+            ("Started", started),
+            ("Threads", "3"),
+            ("Handles", "9"),
+            ("Memory", "5.0 MB"),
+        ]
+
+    def test_rows_leave_out_refused_facts(self) -> None:
+        """Facts Windows refused are left out, not shown empty."""
+        process = HoldingProcess(
+            identity(user=None, created=None, exe=None), (), ProcessDetails()
+        )
+
+        assert ReportFormatter.process_rows(process) == [
+            ("Process", "app.exe (PID 100)")
+        ]
+
+    def test_parent_without_name_shows_pid(self) -> None:
+        """A parent whose name is unknown is shown by PID."""
+        process = HoldingProcess(identity(), (), ProcessDetails(parent_pid=4))
+
+        assert ("Parent", "PID 4") in ReportFormatter.process_rows(process)
+
+    def test_details_text_is_one_fact_per_line(self) -> None:
+        """The text form puts each fact on its own line."""
+        result = ReportFormatter.process_details(self.full()).splitlines()
+
+        assert result[0] == "Process: app.exe (PID 100)"
+        assert "Working Folder: C:\\work" in result
+
+    def test_memory_units(self) -> None:
+        """Sizes use bytes, KB, MB, and GB."""
+        sizes = [0, 1023, 1024, 1536, 1024**2, 3 * 1024**3, 5000 * 1024**3]
+
+        result = [ReportFormatter.memory_text(size) for size in sizes]
+
+        assert result == [
+            "0 bytes",
+            "1023 bytes",
+            "1.0 KB",
+            "1.5 KB",
+            "1.0 MB",
+            "3.0 GB",
+            "5000.0 GB",
+        ]

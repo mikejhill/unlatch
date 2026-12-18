@@ -19,7 +19,7 @@ behavior.
 | UX-10 | Every main action has a key: F5 refresh, Delete end process, Ctrl+F filter, Ctrl+C copy, Escape clears the filter and then closes. | `test_keyboard_shortcuts` |
 | UX-11 | Typing in the filter hides programs whose name, PID, user, and paths do not contain the text. | `test_filter_hides_non_matching` |
 | UX-12 | Files and folders can be added by dropping them or with Add. Duplicates are ignored. A path that does not exist is reported in the status bar without a dialog. | `test_drop_adds_targets_and_reports_bad_paths` |
-| UX-13 | Closing a handle is an advanced action: it lives in the context menu as "Close this handle (advanced)", warns that the program may crash, and is unavailable for loaded modules. | `test_release_is_advanced_and_warns` |
+| UX-13 | Closing a handle is an advanced action: it lives in the context menu as "Close this handle (advanced)", warns that the program may crash, and is unavailable for loaded modules and program files. | `test_release_is_advanced_and_warns` |
 | UX-14 | The selected program stays selected across a refresh. | `test_selection_survives_refresh` |
 | UX-15 | Ctrl+C copies the selected rows as text (or the whole report when nothing is selected). | `test_copy_details` |
 | UX-16 | The title names the first target and how many more there are. | `test_title_names_targets` |
@@ -45,6 +45,8 @@ behavior.
 | UX-36 | Close handle says what it does and what it risks, in the menu tooltip and in the confirmation, which names the handle, path, and process. | `test_close_handle_explains_what_happens` |
 | UX-37 | At the minimum window width, the headline, counts, and hidden-process note stay on one line each and end in an ellipsis when cut, with the full text in the tooltip; nothing is clipped. | `test_narrow_window_cuts_text_cleanly` |
 | UX-38 | The window appears quickly after a launch from Explorer: psutil and the native scan layer load on the first scan's worker thread, after the window shows, and launch to visible window stays within budget. | `test_window_start_defers_heavy_modules`, `test_window_appears_within_budget` |
+| UX-39 | When Close handle is not possible (a program file or a loaded module, or a process with no open handles), the disabled menu item says why in its own text, and its tooltip explains that only ending the process frees the item. | `test_unavailable_close_handle_says_why`, `test_release_is_advanced_and_warns` |
+| UX-40 | Each process shows its command line, working folder, parent, start time, threads, handles, and memory: in its row tooltip, in Process details (context menu or Alt+Enter, with selectable fields and Copy), and in Copy details. Facts Windows refuses are left out, not shown empty. | `test_process_details_show_command_line_and_more`, `test_alt_enter_opens_process_details` |
 
 ## Visual Design
 

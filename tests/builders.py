@@ -12,6 +12,7 @@ from unlatch.models import (
     Hold,
     HoldingProcess,
     HoldKind,
+    ProcessDetails,
     ProcessIdentity,
     ScanReport,
     Target,
@@ -98,6 +99,7 @@ class FakeProcesses:
     """Process directory and control backed by a dictionary."""
 
     running: dict[int, ProcessIdentity] = field(default_factory=dict)
+    details: dict[int, ProcessDetails] = field(default_factory=dict)
     terminated: list[int] = field(default_factory=list)
     refuse: set[int] = field(default_factory=set)
 
@@ -109,6 +111,10 @@ class FakeProcesses:
     def identify(self, pid: int) -> ProcessIdentity:
         """Return the identity or a placeholder."""
         return self.running.get(pid) or ProcessIdentity(pid, f"PID {pid}")
+
+    def describe(self, pid: int) -> ProcessDetails:
+        """Return the configured details, or none known."""
+        return self.details.get(pid, ProcessDetails())
 
     def current_identity(self, pid: int) -> ProcessIdentity | None:
         """Return the identity if running."""

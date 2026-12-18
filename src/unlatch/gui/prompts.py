@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Protocol
 
 from PySide6.QtWidgets import QMessageBox, QWidget
+
+from unlatch.gui.details import DetailsDialog
 
 
 class Prompts(Protocol):
@@ -15,6 +18,11 @@ class Prompts(Protocol):
 
     def error(self, parent: QWidget, title: str, text: str) -> None:
         """Tell the user an action failed."""
+
+    def details(
+        self, parent: QWidget, title: str, rows: Sequence[tuple[str, str]]
+    ) -> None:
+        """Show labeled facts the user can read, select, and copy."""
 
 
 class DialogPrompts:
@@ -33,3 +41,9 @@ class DialogPrompts:
     def error(self, parent: QWidget, title: str, text: str) -> None:
         """Show an error box."""
         QMessageBox.critical(parent, title, text)
+
+    def details(
+        self, parent: QWidget, title: str, rows: Sequence[tuple[str, str]]
+    ) -> None:
+        """Show the facts in a details dialog."""
+        DetailsDialog(title, rows, parent).exec()

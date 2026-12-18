@@ -5,7 +5,7 @@ from __future__ import annotations
 import subprocess
 import sys
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 import pytest
@@ -22,10 +22,11 @@ from unlatch.gui.window import MainWindow, Page, WindowServices
 
 
 class AlwaysYes:
-    """Prompts that confirm everything and record errors."""
+    """Prompts that confirm everything and record errors and details."""
 
     def __init__(self) -> None:
         self.errors: list[str] = []
+        self.details_shown: list[str] = []
 
     def confirm(self, parent: QWidget, title: str, text: str, action: str) -> bool:
         """Confirm."""
@@ -36,6 +37,13 @@ class AlwaysYes:
         """Record the error."""
         del parent, title
         self.errors.append(text)
+
+    def details(
+        self, parent: QWidget, title: str, rows: Sequence[tuple[str, str]]
+    ) -> None:
+        """Record the details title."""
+        del parent, rows
+        self.details_shown.append(title)
 
 
 @pytest.fixture(scope="module")

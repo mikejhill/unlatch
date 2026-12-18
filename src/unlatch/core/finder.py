@@ -10,7 +10,13 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from unlatch.core.matching import TargetMatcher, TargetSpec
-from unlatch.models import Hold, HoldingProcess, ProcessIdentity, ScanReport
+from unlatch.models import (
+    Hold,
+    HoldingProcess,
+    ProcessDetails,
+    ProcessIdentity,
+    ScanReport,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +48,9 @@ class ProcessDirectory(Protocol):
 
     def identify(self, pid: int) -> ProcessIdentity:
         """Return the identity of a running process."""
+
+    def describe(self, pid: int) -> ProcessDetails:
+        """Return descriptive facts about a running process; never raises."""
 
 
 class LockFinder:
@@ -83,7 +92,11 @@ class LockFinder:
             warnings.extend(result.warnings)
         processes = sorted(
             (
-                HoldingProcess(self._processes.identify(pid), tuple(sorted(found)))
+                HoldingProcess(
+                    self._processes.identify(pid),
+                    tuple(sorted(found)),
+                    self._processes.describe(pid),
+                )
                 for pid, found in holds.items()
             ),
             key=lambda process: (process.name.casefold(), process.pid),

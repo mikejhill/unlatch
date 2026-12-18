@@ -74,6 +74,26 @@ CLOSE_HANDLE_HELP = (
     "Windows reuses the number, so it may lose unsaved work, damage the "
     "file, or crash. Ending the process is the safer choice."
 )
+NO_HANDLE_REASONS = {
+    HoldKind.IMAGE: (
+        "Close handle: not possible for a program file",
+        "A program file has no handle to close. Windows maps a running "
+        "program's file into its memory and keeps it locked until the process "
+        "ends. End the process to free it.",
+    ),
+    HoldKind.MODULE: (
+        "Close handle: not possible for a loaded module",
+        "A loaded module (DLL) has no handle to close. Windows maps it into the "
+        "program's memory and keeps it locked until the program unloads it or "
+        "ends. End the process to free it.",
+    ),
+}
+NO_HANDLES_REASON = (
+    "Close handles: it holds no open handles",
+    "None of its holds is an open handle. Program files and loaded modules are "
+    "mapped into the program's memory, not opened through a handle, so only "
+    "ending the process frees them.",
+)
 
 
 class Actions(Protocol):
@@ -373,6 +393,7 @@ class MainWindow(QMainWindow):
             (QKeySequence("Ctrl+="), self._expand_all),
             (QKeySequence("Ctrl+-"), self._collapse_all),
             (QKeySequence.StandardKey.Copy, self._copy_selection),
+            (QKeySequence("Alt+Return"), self._show_details),
             (QKeySequence(Qt.Key.Key_Escape), self._clear_filter_or_close),
         ]
         for sequence, handler in bindings:
@@ -499,7 +520,9 @@ class MainWindow(QMainWindow):
         font.setBold(True)
         item.setFont(0, font)
         item.setIcon(0, self._process_icon(identity.exe))
-        item.setToolTip(0, identity.exe or identity.name)
+        tip = ReportFormatter.process_details(process)
+        for column in range(len(COLUMNS)):
+            item.setToolTip(column, tip)
         for hold in process.holds:
             label = (
                 f"Handle {hold.handle_text}"
@@ -776,15 +799,13 @@ class MainWindow(QMainWindow):
         count = len(self.selected_processes())
         end_label = "End process" if count <= 1 else f"End {count} processes"
         menu.addAction(end_label, self._end_selected)
-        release = menu.addAction(
-            "Close this handle (advanced)…"
-            if hold
-            else "Close its handles (advanced)…",
-            self._release_selected,
-        )
-        release.setToolTip(CLOSE_HANDLE_HELP)
-        handles = (hold,) if hold else (process.handle_holds if process else ())
-        release.setEnabled(any(h.kind is HoldKind.HANDLE for h in handles))
+        self._add_release_action(menu, process, hold)
+        if process is not None:
+            details = menu.addAction("Process details…", self._show_details)
+            details.setShortcut(QKeySequence("Alt+Return"))
+            details.setToolTip(
+                "Command line, working folder, parent, start time, and resource use"
+            )
         menu.addSeparator()
         target = hold.path if hold else (process.identity.exe if process else None)
         location = menu.addAction("Open file location", self._open_location)
@@ -796,6 +817,37 @@ class MainWindow(QMainWindow):
         menu.addAction("Collapse all", self._collapse_all)
         return menu
 
+    def _add_release_action(
+        self, menu: QMenu, process: HoldingProcess | None, hold: Hold | None
+    ) -> None:
+        """Close handle, or why it is not possible for the selection."""
+        label = (
+            "Close this handle (advanced)…" if hold else "Close its handles (advanced)…"
+        )
+        tip = CLOSE_HANDLE_HELP
+        enabled = True
+        if hold is not None and hold.kind is not HoldKind.HANDLE:
+            label, tip = NO_HANDLE_REASONS[hold.kind]
+            enabled = False
+        elif hold is None and (process is None or not process.handle_holds):
+            label, tip = NO_HANDLES_REASON
+            enabled = False
+        release = menu.addAction(label, self._release_selected)
+        release.setToolTip(tip)
+        release.setStatusTip(tip)
+        release.setEnabled(enabled)
+
+    def _show_details(self) -> None:
+        """Show everything known about the selected process."""
+        process = self.selected_process()
+        if process is None:
+            return
+        self._services.prompts.details(
+            self,
+            f"{process.name} (PID {process.pid}) - Details",
+            ReportFormatter.process_rows(process),
+        )
+
     def _add_copy_actions(self, menu: QMenu, column: int | None) -> None:
         """Copy one value, the selected rows, or a process with all its holds."""
         item = self._current_item()
@@ -806,11 +858,13 @@ class MainWindow(QMainWindow):
                 menu.addAction("Copy cell", partial(self._copy_text, value))
         hold = self._selected_hold()
         process = self.selected_process()
-        if hold is not None and process is not None:
-            menu.addAction(
-                "Copy details",
-                partial(self._copy_text, ReportFormatter.hold_details(process, hold)),
+        if process is not None:
+            details = (
+                ReportFormatter.hold_details(process, hold)
+                if hold is not None
+                else ReportFormatter.process_details(process)
             )
+            menu.addAction("Copy details", partial(self._copy_text, details))
         rows = len(self._tree.selectedItems())
         menu.addAction(
             "Copy row" if rows <= 1 else f"Copy {rows} rows", self._copy_selection

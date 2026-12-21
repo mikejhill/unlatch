@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1](https://github.com/mikejhill/unlatch/compare/v0.9.0...v0.9.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* build source archives in the pax format ([#54](https://github.com/mikejhill/unlatch/issues/54)) ([da57286](https://github.com/mikejhill/unlatch/commit/da57286d95aac37a932216f88c40de4249fcd936))
+
 ## [0.9.0](https://github.com/mikejhill/unlatch/compare/v0.8.1...v0.9.0) (2026-12-18)
 
 

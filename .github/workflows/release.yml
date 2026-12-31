@@ -78,9 +78,18 @@ jobs:
             echo "::error::no GitHub release for $tag"; exit 1; }
           { echo "tag=$tag"; echo "sha=$GITHUB_SHA"; } >> "$GITHUB_OUTPUT"
 
+  # Nothing is built or published until CI has passed on exactly this commit. The
+  # release PR's merge already started that run on main.
+  require-ci:
+    name: CI
+    needs: target
+    uses: mikejhill/workflows/.github/workflows/require-ci.yml@9ca144c4dd81da731d04e48ae1155753c721945a # v1.2.0
+    permissions:
+      actions: read
+
   build:
     name: Build and verify distributions
-    needs: target
+    needs: [target, require-ci]
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -249,9 +258,10 @@ jobs:
     name: Publish the GitHub release
     # Release Please creates the release as a draft; it goes public only after the
     # files are attached and the registry has them.
-    needs: [github-release, publish-pypi]
+    needs: [require-ci, github-release, publish-pypi]
     if: >-
       !cancelled() && github.ref_type == 'tag' &&
+      needs.require-ci.result == 'success' &&
       needs.github-release.result == 'success' &&
       (needs.publish-pypi.result == 'success' || needs.publish-pypi.result == 'skipped')
     runs-on: ubuntu-latest

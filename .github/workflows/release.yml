@@ -258,9 +258,10 @@ jobs:
     name: Publish the GitHub release
     # Release Please creates the release as a draft; it goes public only after the
     # files are attached and the registry has them.
-    needs: [github-release, publish-pypi]
+    needs: [require-ci, github-release, publish-pypi]
     if: >-
       !cancelled() && github.ref_type == 'tag' &&
+      needs.require-ci.result == 'success' &&
       needs.github-release.result == 'success' &&
       (needs.publish-pypi.result == 'success' || needs.publish-pypi.result == 'skipped')
     runs-on: ubuntu-latest
